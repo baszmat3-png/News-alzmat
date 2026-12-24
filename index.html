@@ -1029,7 +1029,6 @@
       if (!video) return;
       if (recorder) recorder.cancel();
       video.pause();
-      URL.revokeObjectURL(video.src);
       video = null;
       audio = null;
       uploadedImg = null;
@@ -1067,8 +1066,12 @@
       };
       // سبب الفشل يظهر في الرسالة لمعرفة المشكلة
       el.onerror = () => videoMsg(`تعذر فتح هذا الفيديو — ${file.type || 'نوع غير معروف'}، ${(file.size / 1048576).toFixed(1)}MB، رمز ${el.error?.code} ${el.error?.message || ''}`);
-      el.src = URL.createObjectURL(file);
       video = el;
+      // data: مثل الصورة، لأن بعض الهواتف ترفض رابط blob:
+      const reader = new FileReader();
+      reader.onload = () => { if (video === el) el.src = reader.result; };
+      reader.onerror = () => videoMsg('تعذر قراءة ملف الفيديو');
+      reader.readAsDataURL(file);
     });
 
     saveVideoBtn.addEventListener('click', async () => {
