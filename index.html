@@ -840,7 +840,8 @@
         msg('جارٍ الحفظ...');
         try {
           const path = `${session.user.id}/${Date.now()}.jpg`;
-          const blob = await (await fetch(image)).blob();
+          // toBlob بدل fetch لرابط data: الذي قد يرفضه بعض المتصفحات
+          const blob = await new Promise((done) => canvas.toBlob(done, 'image/jpeg', 0.92));
           const upload = await db.storage.from('alzmat-news').upload(path, blob, { contentType: 'image/jpeg' });
           if (upload.error) throw upload.error;
           const { error } = await db.from('alzmat_news').insert({ ...news, image_path: path });
@@ -848,8 +849,8 @@
           lastSaved = image;
           msg('تم حفظ الخبر وصورته في الأرشيف');
           await loadArchive();
-        } catch {
-          msg('تعذر الحفظ في الأرشيف');
+        } catch (err) {
+          msg(`تعذر الحفظ في الأرشيف: ${err?.message || err}`);
         }
         saving = false;
       }
