@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مولّد قالب ALZMAT الإخباري</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&family=Tajawal:wght@500;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-dark: #0c1118;
+      --panel-bg: #151d28;
+      --panel-border: #273447;
+      --accent: #d4a84f;
+      --text-main: #f3f6fa;
+      --text-muted: #9fb0c7;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: 'Cairo', 'Tajawal', sans-serif;
+      background: var(--bg-dark);
+      color: var(--text-main);
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    .app {
+      max-width: 1240px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 370px 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+
+    @media (max-width: 960px) {
+      .app {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .controls {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .controls h1 {
+      margin: 0 0 4px;
+      font-size: 20px;
+      color: var(--accent);
+    }
+
+    .controls p {
+      margin: 0 0 6px;
+      font-size: 13px;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 6px;
+      color: #dbe5f2;
+    }
+
+    input[type="text"],
+    input[type="file"],
+    textarea,
+    select {
+      width: 100%;
+      background: #0e141d;
+      border: 1px solid #2e3d54;
+      border-radius: 9px;
+      color: var(--text-main);
+      padding: 10px 12px;
+      font-family: inherit;
+      font-size: 14px;
+    }
+
+    textarea {
+      min-height: 108px;
+      resize: vertical;
+      line-height: 1.6;
+    }
+
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .btns {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 6px;
+    }
+
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #e2b85c, #b7852d);
+      color: #111;
+      grid-column: 1 / -1;
+    }
+
+    .btn-secondary {
+      background: #233042;
+      color: var(--text-main);
+      border: 1px solid #354862;
+    }
+
+    .btn-reset {
+      background: #3a1f24;
+      color: #ffd5dc;
+      border: 1px solid #69353f;
+    }
+
+    .preview-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .canvas-box {
+      width: 100%;
+      max-width: 680px;
+      background: #070a0f;
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .hint {
+      font-size: 12px;
+      color: var(--text-muted);
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="controls">
+      <h1>إعدادات قالب ALZMAT</h1>
+      <p>ارفع أي صورة وسيتم وضع القالب الإخباري فوقها بنفس الأسلوب والخط والألوان، مع إمكانية حفظ الصورة النهائية.</p>
+
+      <div>
+        <label for="imageInput">رفع صورة الخلفية</label>
+        <input type="file" id="imageInput" accept="image/*" />
+      </div>
+
+      <div class="row-2">
+        <div>
+          <label for="dateInput">التاريخ</label>
+          <input type="text" id="dateInput" value="2026/12/23" />
+        </div>
+        <div>
+          <label for="badgeInput">الشارة الجانبية</label>
+          <input type="text" id="badgeInput" value="تصريح" />
+        </div>
+      </div>
+
+      <div>
+        <label for="headlineInput">نص الخبر الرئيسي</label>
+        <textarea id="headlineInput">رئيس الوزراء العراقي علي الزيدي للسفير البريطاني: نرفض الاعتداء على سيادة البلد</textarea>
+      </div>
+
+      <div class="row-2">
+        <div>
+          <label for="brandTopInput">الشعار العلوي</label>
+          <input type="text" id="brandTopInput" value="ALZMAT" />
+        </div>
+        <div>
+          <label for="brandBottomInput">الشعار السفلي</label>
+          <input type="text" id="brandBottomInput" value="ALZMAT" />
+        </div>
+      </div>
+
+      <div class="row-2">
+        <div>
+          <label for="fontScaleInput">حجم الخط النسبي</label>
+          <select id="fontScaleInput">
+            <option value="0.9">أصغر قليلاً</option>
+            <option value="1" selected>الافتراضي (مطابق)</option>
+            <option value="1.1">أكبر قليلاً</option>
+          </select>
+        </div>
+        <div>
+          <label for="fitModeInput">ملاءمة الصورة</label>
+          <select id="fitModeInput">
+            <option value="cover" selected>تعبئة الإطار (Cover)</option>
+            <option value="contain">احتواء كامل</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="btns">
+        <button class="btn-primary" id="downloadBtn" type="button">حفظ الصورة النهائية (PNG)</button>
+        <button class="btn-secondary" id="redrawBtn" type="button">تحديث القالب</button>
+        <button class="btn-reset" id="resetBtn" type="button">استعادة الافتراضي</button>
+      </div>
+    </aside>
+
+    <main class="preview-wrap">
+      <div class="canvas-box">
+        <canvas id="templateCanvas" width="1080" height="1350"></canvas>
+      </div>
+      <div class="hint">المقاس الافتراضي: 1080×1350 — يدعم الخطوط العربية واللاتينية مع ظلال وتدرج شريط إخباري داكن.</div>
+    </main>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('templateCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const imageInput = document.getElementById('imageInput');
+    const dateInput = document.getElementById('dateInput');
+    const badgeInput = document.getElementById('badgeInput');
+    const headlineInput = document.getElementById('headlineInput');
+    const brandTopInput = document.getElementById('brandTopInput');
+    const brandBottomInput = document.getElementById('brandBottomInput');
+    const fontScaleInput = document.getElementById('fontScaleInput');
+    const fitModeInput = document.getElementById('fitModeInput');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const redrawBtn = document.getElementById('redrawBtn');
+    const resetBtn = document.getElementById('resetBtn');
+
+    let uploadedImg = null;
+
+    function wrapText(context, text, maxWidth) {
+      const paragraphs = text.split('\n');
+      const lines = [];
+      for (const para of paragraphs) {
+        const words = para.trim().split(/\s+/).filter(Boolean);
+        if (!words.length) continue;
+        let current = words[0];
+        for (let i = 1; i < words.length; i++) {
+          const test = current + ' ' + words[i];
+          if (context.measureText(test).width <= maxWidth) {
+            current = test;
+          } else {
+            lines.push(current);
+            current = words[i];
+          }
+        }
+        lines.push(current);
+      }
+      return lines;
+    }
+
+    function drawSocialIcons(startX, y, size, gap) {
+      const icons = ['ig', 'fb', 'x', 'yt', 'tt'];
+      ctx.save();
+      icons.forEach((type, idx) => {
+        const x = startX + idx * (size + gap);
+        ctx.fillStyle = 'rgba(255,255,255,0.16)';
+        ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+        ctx.lineWidth = 2;
+        roundRect(ctx, x, y, size, size, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `800 ${Math.round(size * 0.56)}px Cairo, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const labels = { ig: '◎', fb: 'f', x: '𝕏', yt: '▶', tt: '♪' };
+        ctx.fillText(labels[type], x + size / 2, y + size / 2 + 1);
+      });
+      ctx.restore();
+    }
+
+    function roundRect(c, x, y, w, h, r) {
+      c.beginPath();
+      c.moveTo(x + r, y);
+      c.arcTo(x + w, y, x + w, y + h, r);
+      c.arcTo(x + w, y + h, x, y + h, r);
+      c.arcTo(x, y + h, x, y, r);
+      c.arcTo(x, y, x + w, y, r);
+      c.closePath();
+    }
+
+    function drawPlaceholderBackground(w, h) {
+      const grad = ctx.createLinearGradient(0, 0, w, h);
+      grad.addColorStop(0, '#3e2d22');
+      grad.addColorStop(0.55, '#5b4733');
+      grad.addColorStop(1, '#1d242e');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.14)';
+      ctx.font = '700 32px Cairo, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('ارفع صورة من القائمة الجانبية لتظهر خلف القالب', w / 2, h * 0.42);
+    }
+
+    function renderTemplate() {
+      const w = canvas.width;
+      const h = canvas.height;
+      const scale = parseFloat(fontScaleInput.value) || 1;
+
+      ctx.clearRect(0, 0, w, h);
+
+      if (uploadedImg) {
+        const imgRatio = uploadedImg.width / uploadedImg.height;
+        const canvasRatio = w / h;
+        let drawW = w, drawH = h, offsetX = 0, offsetY = 0;
+
+        if (fitModeInput.value === 'cover') {
+          if (imgRatio > canvasRatio) {
+            drawH = h;
+            drawW = h * imgRatio;
+            offsetX = (w - drawW) / 2;
+          } else {
+            drawW = w;
+            drawH = w / imgRatio;
+            offsetY = (h - drawH) / 2;
+          }
+        } else {
+          ctx.fillStyle = '#090d14';
+          ctx.fillRect(0, 0, w, h);
+          if (imgRatio > canvasRatio) {
+            drawW = w;
+            drawH = w / imgRatio;
+            offsetY = (h - drawH) / 2;
+          } else {
+            drawH = h;
+            drawW = h * imgRatio;
+            offsetX = (w - drawW) / 2;
+          }
+        }
+        ctx.drawImage(uploadedImg, offsetX, offsetY, drawW, drawH);
+      } else {
+        drawPlaceholderBackground(w, h);
+      }
+
+      const topGrad = ctx.createLinearGradient(0, 0, 0, 210);
+      topGrad.addColorStop(0, 'rgba(0,0,0,0.58)');
+      topGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = topGrad;
+      ctx.fillRect(0, 0, w, 210);
+
+      const dateText = dateInput.value.trim();
+      if (dateText) {
+        ctx.save();
+        ctx.font = `800 ${Math.round(42 * scale)}px Cairo, sans-serif`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.shadowColor = 'rgba(0,0,0,0.85)';
+        ctx.shadowBlur = 10;
+        ctx.shadowOffsetY = 3;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(dateText, 38, 34);
+        ctx.restore();
+      }
+
+      const brandTop = brandTopInput.value.trim();
+      if (brandTop) {
+        ctx.save();
+        ctx.font = `900 ${Math.round(64 * scale)}px Cairo, sans-serif`;
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'top';
+        ctx.shadowColor = 'rgba(0,0,0,0.85)';
+        ctx.shadowBlur = 14;
+        ctx.shadowOffsetY = 4;
+
+        const logoGrad = ctx.createLinearGradient(w - 340, 20, w - 36, 110);
+        logoGrad.addColorStop(0, '#fff2cf');
+        logoGrad.addColorStop(0.5, '#f2cc78');
+        logoGrad.addColorStop(1, '#cfa045');
+        ctx.fillStyle = logoGrad;
+        ctx.fillText(brandTop, w - 38, 24);
+        ctx.restore();
+      }
+
+      const badgeText = badgeInput.value.trim();
+      const barTop = h - 355;
+      if (badgeText) {
+        ctx.save();
+        ctx.font = `800 ${Math.round(44 * scale)}px Cairo, sans-serif`;
+        const padX = 36;
+        const badgeW = Math.max(190, ctx.measureText(badgeText).width + padX * 2);
+        const badgeH = 74;
+        const badgeX = w - badgeW - 36;
+        const badgeY = barTop - badgeH + 6;
+
+        const badgeGrad = ctx.createLinearGradient(badgeX, badgeY, badgeX + badgeW, badgeY + badgeH);
+        badgeGrad.addColorStop(0, '#162436');
+        badgeGrad.addColorStop(1, '#09101a');
+        ctx.fillStyle = badgeGrad;
+        roundRect(ctx, badgeX, badgeY, badgeW, badgeH, 6);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(badgeText, badgeX + badgeW / 2, badgeY + badgeH / 2 + 2);
+        ctx.restore();
+      }
+
+      const barGrad = ctx.createLinearGradient(0, barTop, 0, h);
+      barGrad.addColorStop(0, '#2a3d54');
+      barGrad.addColorStop(0.16, '#142030');
+      barGrad.addColorStop(1, '#070c14');
+      ctx.fillStyle = barGrad;
+      ctx.fillRect(0, barTop, w, h - barTop);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.fillRect(0, barTop, w, 4);
+
+      const headline = headlineInput.value.trim();
+      if (headline) {
+        ctx.save();
+        let fontSize = Math.round(54 * scale);
+        ctx.font = `800 ${fontSize}px Cairo, sans-serif`;
+        let lines = wrapText(ctx, headline, w - 96);
+
+        if (lines.length > 3) {
+          fontSize = Math.round(45 * scale);
+          ctx.font = `800 ${fontSize}px Cairo, sans-serif`;
+          lines = wrapText(ctx, headline, w - 96);
+        }
+
+        const lineHeight = Math.round(fontSize * 1.32);
+        const startY = barTop + 34;
+
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.shadowColor = 'rgba(0,0,0,0.75)';
+        ctx.shadowBlur = 8;
+        ctx.shadowOffsetY = 3;
+
+        lines.slice(0, 4).forEach((line, i) => {
+          ctx.fillText(line, w / 2, startY + i * lineHeight);
+        });
+        ctx.restore();
+      }
+
+      const footerY = h - 76;
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.fillRect(0, footerY - 12, w, 88);
+
+      drawSocialIcons(w / 2 - 235, footerY + 4, 38, 12);
+
+      const brandBottom = brandBottomInput.value.trim();
+      if (brandBottom) {
+        ctx.save();
+        ctx.font = `900 ${Math.round(36 * scale)}px Cairo, sans-serif`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#e7c270';
+        ctx.fillText(brandBottom, w / 2 + 24, footerY + 24);
+        ctx.restore();
+      }
+    }
+
+    imageInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          uploadedImg = img;
+          renderTemplate();
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    [dateInput, badgeInput, headlineInput, brandTopInput, brandBottomInput, fontScaleInput, fitModeInput]
+      .forEach((el) => el.addEventListener('input', renderTemplate));
+
+    redrawBtn.addEventListener('click', renderTemplate);
+
+    resetBtn.addEventListener('click', () => {
+      dateInput.value = '2026/12/23';
+      badgeInput.value = 'تصريح';
+      headlineInput.value = 'رئيس الوزراء العراقي علي الزيدي للسفير البريطاني: نرفض الاعتداء على سيادة البلد';
+      brandTopInput.value = 'ALZMAT';
+      brandBottomInput.value = 'ALZMAT';
+      fontScaleInput.value = '1';
+      fitModeInput.value = 'cover';
+      renderTemplate();
+    });
+
+    downloadBtn.addEventListener('click', () => {
+      renderTemplate();
+      const link = document.createElement('a');
+      link.download = `alzmat-template-${Date.now()}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    });
+
+    document.fonts.ready.then(renderTemplate);
+    renderTemplate();
+  </script>
+</body>
+</html>
