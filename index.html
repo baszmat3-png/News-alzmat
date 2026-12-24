@@ -1077,6 +1077,12 @@
       requestAnimationFrame(() => drawVideoFrames(el));
     }
 
+    // تشخيص: أي سياسة حماية (CSP) تمنع الفيديو على هذا الهاتف
+    let blocked = '';
+    document.addEventListener('securitypolicyviolation', (e) => {
+      if (e.violatedDirective.startsWith('media')) blocked = `CSP: ${e.originalPolicy.slice(0, 300)}`;
+    });
+
     videoInput.addEventListener('change', () => {
       const file = videoInput.files[0];
       if (!file) return;
@@ -1109,7 +1115,7 @@
       el.onerror = () => {
         el.onerror = null;
         if (!converted) return convertVideo(el, file);
-        videoMsg(`تعذر فتح الفيديو بعد تحويله — ${el.error?.message || ''}`);
+        setTimeout(() => videoMsg(`تعذر فتح الفيديو بعد تحويله — ${el.error?.message || ''} | ${blocked || 'لا توجد سياسة حماية مانعة'} | طول الرابط ${el.src.length}`), 300);
       };
       video = el;
       // data: مثل الصورة، لأن بعض الهواتف ترفض رابط blob:
