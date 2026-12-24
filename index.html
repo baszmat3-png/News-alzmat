@@ -386,8 +386,8 @@
         <canvas id="templateCanvas" width="1080" height="1440"></canvas>
       </div>
       <div style="width:100%;max-width:680px">
-        <label for="zoomInput">تكبير وتصغير الصورة (اسحبها لتحريكها): <output id="zoomValue" dir="ltr">1.00x</output></label>
-        <input type="range" id="zoomInput" min="0.5" max="3" step="0.01" value="1" style="width:100%" />
+        <label for="zoomInput">تكبير الصورة (اسحبها لتحريكها): <output id="zoomValue" dir="ltr">1.00x</output></label>
+        <input type="range" id="zoomInput" min="1" max="3" step="0.01" value="1" style="width:100%" />
         <div class="btns"><button class="btn-secondary" id="resetViewBtn" type="button" style="grid-column: 1 / -1">إعادة ضبط موضع وحجم الصورة</button></div>
       </div>
       <div class="hint">المقاس الافتراضي: 1080×1440 (طولي 3:4) — يدعم التبديل الفوري بين ثيم «تصريح» وثيم «عاجل» وثيم «خبر» مع الخطوط العربية واللاتينية.</div>
@@ -775,18 +775,17 @@
             offsetX = (w - drawW) / 2;
           }
         }
-        // التكبير والتصغير والتحريك الحر في كل الاتجاهات
+        // التكبير والتحريك دون أن يظهر فراغ حول الصورة
         drawW *= Number(zoomInput.value);
         drawH *= Number(zoomInput.value);
-        const maxX = Math.max(750, Math.abs(drawW - w) / 2);
-        const maxY = Math.max(750, Math.abs(drawH - photoH) / 2);
+        const maxX = Math.abs(drawW - w) / 2;
         panX = Math.max(-maxX, Math.min(maxX, panX));
-        panY = Math.max(-maxY, Math.min(maxY, panY));
+        // في «كلاسيكي» يغطي الشريط أسفل الصورة، فيمكن رفعها حتى حافته
+        const visibleH = currentLayout === 'classic' ? h - 355 : photoH;
+        const baseY = (photoH - drawH) / 2;
+        panY = Math.max(Math.min(visibleH - drawH, 0) - baseY, Math.min(Math.max(visibleH - drawH, 0) - baseY, panY));
         offsetX = (w - drawW) / 2 + panX;
-        offsetY = (photoH - drawH) / 2 + panY;
-        // خلفية داكنة خلف الأجزاء التي لا تغطيها الصورة
-        ctx.fillStyle = '#090d14';
-        ctx.fillRect(0, 0, w, h);
+        offsetY = baseY + panY;
         ctx.drawImage(uploadedImg, offsetX, offsetY, drawW, drawH);
       } else {
         drawPlaceholderBackground(w, h);
