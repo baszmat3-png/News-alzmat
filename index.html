@@ -265,6 +265,13 @@
       .theme-btn { font-size: 13px; }
     }
     [hidden] { display: none !important; }
+    #editImageBtn:disabled { opacity: 0.45; cursor: default; }
+    #editorDialog { width: min(460px, 96vw); max-height: 96vh; overflow-y: auto; padding: 14px; border: 1px solid #2e3d54; border-radius: 14px; background: #121a26; color: var(--text-main); }
+    #editorDialog::backdrop { background: rgba(0,0,0,0.75); }
+    #editorCanvas { display: block; width: auto; max-width: 100%; max-height: 52vh; margin: 0 auto 10px; border-radius: 8px; touch-action: none; cursor: move; }
+    #editorDialog label { margin: 8px 0 0; }
+    #editorDialog input[type="range"] { width: 100%; }
+    #editorDialog .btns { margin-top: 10px; }
   </style>
 </head>
 <body>
@@ -300,6 +307,7 @@
       <div>
         <label for="imageInput">رفع صورة الخلفية</label>
         <input type="file" id="imageInput" accept="image/*" />
+        <button class="btn-secondary" id="editImageBtn" type="button" disabled style="width:100%;margin-top:8px">✂️ قص وتعديل الصورة</button>
       </div>
 
       <div class="row-2">
@@ -399,6 +407,31 @@
       <div class="hint">المقاس الافتراضي: 1080×1350 — يدعم التبديل الفوري بين ثيم «تصريح» وثيم «عاجل» وثيم «خبر» مع الخطوط العربية واللاتينية.</div>
     </main>
   </div>
+
+  <dialog id="editorDialog" dir="rtl">
+    <strong>قص وتعديل الصورة</strong>
+    <div class="hint" style="margin:4px 0 8px">اسحب الصورة لاختيار الجزء المطلوب. في القالب الكلاسيكي: المنطقة المظللة يغطيها شريط الخبر.</div>
+    <canvas id="editorCanvas" width="1080" height="1350"></canvas>
+    <label for="edZoom">التكبير</label>
+    <input type="range" id="edZoom" min="1" max="4" step="0.01" />
+    <div class="btns">
+      <button class="btn-secondary" id="edRotate" type="button">تدوير 90°</button>
+      <button class="btn-secondary" id="edFlip" type="button">قلب أفقي</button>
+    </div>
+    <label for="edBright">الإضاءة</label>
+    <input type="range" id="edBright" min="50" max="150" />
+    <label for="edContrast">التباين</label>
+    <input type="range" id="edContrast" min="50" max="150" />
+    <label for="edSat">تشبع الألوان</label>
+    <input type="range" id="edSat" min="0" max="200" />
+    <label for="edSharp">توضيح الصورة (الحدّة)</label>
+    <input type="range" id="edSharp" min="0" max="100" />
+    <div class="btns">
+      <button class="btn-primary" id="edApply" type="button">اعتماد</button>
+      <button class="btn-secondary" id="edCancel" type="button">إلغاء</button>
+      <button class="btn-reset" id="edReset" type="button">إعادة ضبط</button>
+    </div>
+  </dialog>
 
   <script>
     const canvas = document.getElementById('templateCanvas');
@@ -948,6 +981,7 @@
         const img = new Image();
         img.onload = () => {
           uploadedImg = img;
+          setEditorSource(img);
           resetView();
           canvas.style.touchAction = 'none';
           canvas.style.cursor = 'move';
@@ -1056,6 +1090,7 @@
         el.width = el.videoWidth;
         el.height = el.videoHeight;
         uploadedImg = el;
+        setEditorSource(null);
         imageInput.value = '';
         resetView();
         canvas.style.touchAction = 'none';
@@ -1137,6 +1172,161 @@
 
     document.fonts.ready.then(renderTemplate);
     renderTemplate();
+  </script>
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      const dialog = $('editorDialog');
+      const view = $('editorCanvas');
+      const vctx = view.getContext('2d', { willReadFrequently: true });
+      const W = view.width;
+      const H = view.height;
+      const sliders = { zoom: $('edZoom'), bright: $('edBright'), contrast: $('edContrast'), sat: $('edSat'), sharp: $('edSharp') };
+      const defaults = () => ({ zoom: 1, bright: 100, contrast: 100, sat: 100, sharp: 0, rot: 0, flip: 1, x: 0, y: 0 });
+      let source = null;
+      let saved = defaults(); // آخر تعديل معتمد
+      let state = defaults();
+      let drag = null;
+      let queued = false;
+
+      window.setEditorSource = (img) => {
+        source = img;
+        saved = defaults();
+        $('editImageBtn').disabled = !img;
+      };
+
+      function draw(guides) {
+        const turned = state.rot % 180 !== 0;
+        const iw = turned ? source.height : source.width;
+        const ih = turned ? source.width : source.height;
+        const k = Math.max(W / iw, H / ih) * state.zoom;
+        const maxX = Math.max(0, (iw * k - W) / 2);
+        const maxY = Math.max(0, (ih * k - H) / 2);
+        state.x = Math.max(-maxX, Math.min(maxX, state.x));
+        state.y = Math.max(-maxY, Math.min(maxY, state.y));
+
+        vctx.save();
+        vctx.fillStyle = '#090d14';
+        vctx.fillRect(0, 0, W, H);
+        vctx.translate(W / 2 + state.x, H / 2 + state.y);
+        vctx.scale(state.flip, 1);
+        vctx.rotate(state.rot * Math.PI / 180);
+        vctx.drawImage(source, -source.width * k / 2, -source.height * k / 2, source.width * k, source.height * k);
+        vctx.restore();
+
+        adjustColors();
+        sharpen();
+
+        if (guides && currentLayout === 'classic') {
+          const barTop = H - 355;
+          vctx.fillStyle = 'rgba(0,0,0,0.45)';
+          vctx.fillRect(0, barTop, W, H - barTop);
+          vctx.strokeStyle = '#ffffff';
+          vctx.lineWidth = 3;
+          vctx.setLineDash([18, 14]);
+          vctx.beginPath();
+          vctx.moveTo(0, barTop);
+          vctx.lineTo(W, barTop);
+          vctx.stroke();
+          vctx.setLineDash([]);
+        }
+      }
+
+      // معالجة البكسلات يدوياً لأن ctx.filter غير مدعوم في Safari
+      function adjustColors() {
+        const b = state.bright / 100, c = state.contrast / 100, t = state.sat / 100;
+        if (b === 1 && c === 1 && t === 1) return;
+        const image = vctx.getImageData(0, 0, W, H);
+        const d = image.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const r = (d[i] * b - 128) * c + 128;
+          const g = (d[i + 1] * b - 128) * c + 128;
+          const u = (d[i + 2] * b - 128) * c + 128;
+          const gray = 0.2126 * r + 0.7152 * g + 0.0722 * u;
+          d[i] = gray + (r - gray) * t;
+          d[i + 1] = gray + (g - gray) * t;
+          d[i + 2] = gray + (u - gray) * t;
+        }
+        vctx.putImageData(image, 0, 0);
+      }
+
+      // حدّة: يُضاف لكل بكسل فرقه عن متوسط جيرانه الأربعة
+      function sharpen() {
+        const a = state.sharp / 100;
+        if (!a) return;
+        const image = vctx.getImageData(0, 0, W, H);
+        const d = image.data;
+        const src = new Uint8ClampedArray(d);
+        const row = W * 4;
+        for (let y = 1; y < H - 1; y++) {
+          for (let x = 1; x < W - 1; x++) {
+            const i = y * row + x * 4;
+            for (let n = i; n < i + 3; n++) {
+              d[n] = src[n] + a * (4 * src[n] - src[n - 4] - src[n + 4] - src[n - row] - src[n + row]);
+            }
+          }
+        }
+        vctx.putImageData(image, 0, 0);
+      }
+
+      function refresh() {
+        if (queued) return;
+        queued = true;
+        requestAnimationFrame(() => { queued = false; if (dialog.open) draw(true); });
+      }
+
+      function syncSliders() {
+        for (const key in sliders) sliders[key].value = state[key];
+      }
+
+      $('editImageBtn').addEventListener('click', () => {
+        state = { ...saved };
+        syncSliders();
+        dialog.showModal();
+        draw(true);
+      });
+
+      for (const key in sliders) {
+        sliders[key].addEventListener('input', () => { state[key] = Number(sliders[key].value); refresh(); });
+      }
+      $('edRotate').addEventListener('click', () => {
+        // عند القلب ينعكس اتجاه التدوير، فنعوّضه ليبقى مع عقارب الساعة
+        state.rot = (state.rot + (state.flip === 1 ? 90 : 270)) % 360;
+        state.x = state.y = 0;
+        refresh();
+      });
+      $('edFlip').addEventListener('click', () => { state.flip *= -1; state.x = -state.x; refresh(); });
+      $('edReset').addEventListener('click', () => { state = defaults(); syncSliders(); refresh(); });
+      $('edCancel').addEventListener('click', () => dialog.close());
+
+      view.addEventListener('pointerdown', (e) => {
+        drag = { x: e.clientX, y: e.clientY };
+        view.setPointerCapture(e.pointerId);
+      });
+      view.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        const ratio = W / view.clientWidth;
+        state.x += (e.clientX - drag.x) * ratio;
+        state.y += (e.clientY - drag.y) * ratio;
+        drag = { x: e.clientX, y: e.clientY };
+        refresh();
+      });
+      ['pointerup', 'pointercancel'].forEach((type) => view.addEventListener(type, () => { drag = null; }));
+
+      $('edApply').addEventListener('click', () => {
+        draw(false);
+        const result = document.createElement('canvas');
+        result.width = W;
+        result.height = H;
+        result.getContext('2d').drawImage(view, 0, 0);
+        saved = { ...state };
+        uploadedImg = result;
+        resetView();
+        fitModeInput.value = 'cover';
+        renderTemplate();
+        dialog.close();
+      });
+    })();
   </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
