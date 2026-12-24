@@ -521,19 +521,9 @@
       line.addColorStop(0, c.glow);
       line.addColorStop(0.42, '#ffffff');
       line.addColorStop(1, c.glow);
-      ctx.shadowColor = c.glow;
-      ctx.shadowBlur = 22;
+      ctx.shadowColor = 'transparent';
       ctx.fillStyle = line;
       ctx.fillRect(0, barTop + 10, w, 5);
-
-      // لمعة على الخط
-      ctx.translate(w * 0.42, barTop + 12);
-      ctx.scale(1, 0.07);
-      const flare = ctx.createRadialGradient(0, 0, 0, 0, 0, 260);
-      flare.addColorStop(0, 'rgba(255,255,255,0.95)');
-      flare.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = flare;
-      ctx.fillRect(-260, -260, 520, 520);
       ctx.restore();
     }
 
