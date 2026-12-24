@@ -1081,33 +1081,62 @@
       const file = videoInput.files[0];
       if (!file) return;
       stopVideo();
+      loadVideo(file, false);
+    });
+
+    function loadVideo(file, converted) {
       const el = document.createElement('video');
       el.muted = true;
       el.loop = true;
       el.playsInline = true;
       el.onloadeddata = () => {
         el.onloadeddata = null;
+        // صوت بلا صورة يعني أن المتصفح لا يفهم ترميز الفيديو
+        if (!el.videoWidth) return el.onerror();
         el.width = el.videoWidth;
         el.height = el.videoHeight;
         uploadedImg = el;
-        setEditorSource(null);
         imageInput.value = '';
         resetView();
         canvas.style.touchAction = 'none';
         canvas.style.cursor = 'move';
         videoRow.hidden = false;
+        videoMsg('');
         el.play();
         drawVideoFrames(el);
       };
-      // سبب الفشل يظهر في الرسالة لمعرفة المشكلة
-      el.onerror = () => videoMsg(`تعذر فتح هذا الفيديو — ${file.type || 'نوع غير معروف'}، ${(file.size / 1048576).toFixed(1)}MB، رمز ${el.error?.code} ${el.error?.message || ''}`);
+      el.onerror = () => {
+        el.onerror = null;
+        if (!converted) return convertVideo(el, file);
+        videoMsg(`تعذر فتح الفيديو بعد تحويله — ${el.error?.message || ''}`);
+      };
       video = el;
       // data: مثل الصورة، لأن بعض الهواتف ترفض رابط blob:
       const reader = new FileReader();
       reader.onload = () => { if (video === el) el.src = reader.result; };
       reader.onerror = () => videoMsg('تعذر قراءة ملف الفيديو');
       reader.readAsDataURL(file);
-    });
+    }
+
+    // الصيغ التي لا يفتحها المتصفح تُحوَّل على الخادم إلى MP4
+    async function convertVideo(el, file) {
+      const token = window.sessionToken?.();
+      if (!token) return videoMsg('هذه الصيغة تحتاج تحويلاً: سجّل الدخول في «أرشيف الأخبار» ثم اختر الفيديو مرة أخرى');
+      if (file.size > 50 * 1048576) return videoMsg('هذه الصيغة تحتاج تحويلاً، وأقصى حجم له 50MB');
+      videoMsg('جارٍ رفع الفيديو وتحويله، انتظر...');
+      try {
+        const response = await fetch('https://converter-production-c1d133b5.up.railway.app', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+          body: file
+        });
+        if (!response.ok) throw new Error(await response.text());
+        const mp4 = await response.blob();
+        if (video === el) loadVideo(mp4, true);
+      } catch (err) {
+        if (video === el) videoMsg(`تعذر تحويل الفيديو: ${err.message}`);
+      }
+    }
 
     saveVideoBtn.addEventListener('click', async () => {
       if (!video || recorder) return;
@@ -1344,6 +1373,7 @@
       );
       let rows = [];
       let session = null;
+      window.sessionToken = () => session?.access_token;
 
       async function loadArchive() {
         const { data, error } = await db.from('alzmat_news').select('*')
