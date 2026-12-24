@@ -392,6 +392,8 @@
         <input type="file" id="videoInput" accept="video/*" />
         <div class="btns" id="videoRow" hidden><button class="btn-primary" id="saveVideoBtn" type="button" style="grid-column: 1 / -1">حفظ الفيديو مع القالب</button></div>
         <p id="videoMsg" role="status"></p>
+        <p id="jobMsg" role="status"></p>
+        <div class="btns"><a class="btn-primary" id="jobLink" style="grid-column: 1 / -1; text-align: center; text-decoration: none" hidden>تنزيل الفيديو الجاهز</a></div>
       </div>
     </aside>
 
@@ -775,6 +777,8 @@
       drawBoxHeadline(splitY + 58, h - splitY - 156, w - 116, scale);
     }
 
+    let overlayOnly = false;
+    let placement = null;
     function renderTemplate() {
       const w = canvas.width;
       const h = canvas.height;
@@ -803,7 +807,7 @@
           }
         } else {
           ctx.fillStyle = '#090d14';
-          ctx.fillRect(0, 0, w, h);
+          if (!overlayOnly) ctx.fillRect(0, 0, w, h);
           if (imgRatio > canvasRatio) {
             drawW = w;
             drawH = w / imgRatio;
@@ -825,7 +829,8 @@
         panY = Math.max(Math.min(visibleH - drawH, 0) - baseY, Math.min(Math.max(visibleH - drawH, 0) - baseY, panY));
         offsetX = (w - drawW) / 2 + panX;
         offsetY = baseY + panY;
-        ctx.drawImage(uploadedImg, offsetX, offsetY, drawW, drawH);
+        placement = { x: Math.round(offsetX), y: Math.round(offsetY), w: Math.round(drawW), h: Math.round(drawH) };
+        if (!overlayOnly) ctx.drawImage(uploadedImg, offsetX, offsetY, drawW, drawH);
       } else {
         drawPlaceholderBackground(w, h);
       }
@@ -1056,16 +1061,14 @@
     const saveVideoBtn = document.getElementById('saveVideoBtn');
     const videoMsg = (t) => { document.getElementById('videoMsg').textContent = t; };
     let video = null;
-    let audio = null;
-    let recorder = null;
+    let videoFile = null;
+    const CONVERTER = 'https://converter-production-c1d133b5.up.railway.app';
 
     function stopVideo() {
       if (!video) return;
-      if (recorder) recorder.cancel();
       video.pause();
       URL.revokeObjectURL(video.src);
       video = null;
-      audio = null;
       uploadedImg = null;
       videoInput.value = '';
       videoRow.hidden = true;
@@ -1082,6 +1085,7 @@
       const file = videoInput.files[0];
       if (!file) return;
       stopVideo();
+      videoFile = file;
       loadVideo(file, false);
     });
 
@@ -1117,7 +1121,7 @@
     }
 
     async function sendToConverter(file, token) {
-      const response = await fetch('https://converter-production-c1d133b5.up.railway.app', {
+      const response = await fetch(CONVERTER, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
         body: file
@@ -1140,85 +1144,90 @@
       }
     }
 
-    saveVideoBtn.addEventListener('click', async () => {
-      if (!video || recorder) return;
-      const el = video;
-      const type = ['video/mp4;codecs=avc1.64002A,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm']
-        .find((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
-      if (!type || !canvas.captureStream) return videoMsg('متصفحك لا يدعم حفظ الفيديو، جرّب Chrome');
+    // الخادم يركّب القالب على الفيديو الأصلي، فيكمل حتى لو أغلقت الصفحة بعد الرفع
+    const jobMsg = (t) => { document.getElementById('jobMsg').textContent = t; };
+    const jobLink = document.getElementById('jobLink');
+    const JOB_KEY = 'alzmatVideoJob';
+    const remember = (id) => { try { id ? localStorage.setItem(JOB_KEY, id) : localStorage.removeItem(JOB_KEY); } catch {} };
+    let watching = null;
 
-      // الصوت يمر عبر AudioContext إلى التسجيل فقط
-      if (!audio) {
-        const context = new AudioContext();
-        const out = context.createMediaStreamDestination();
-        context.createMediaElementSource(el).connect(out);
-        audio = { context, out };
+    async function watchJob(id) {
+      watching = id;
+      jobLink.hidden = true;
+      while (watching === id) {
+        try {
+          const response = await fetch(`${CONVERTER}/jobs/${id}`);
+          if (response.status === 404) {
+            remember(null);
+            return jobMsg('انتهت صلاحية الفيديو السابق، أعد الحفظ');
+          }
+          const { status } = await response.json();
+          if (status === 'error') {
+            remember(null);
+            return jobMsg('تعذر تجهيز الفيديو على الخادم');
+          }
+          if (status === 'done') {
+            jobLink.href = `${CONVERTER}/files/${id}`;
+            jobLink.hidden = false;
+            jobMsg('الفيديو جاهز');
+            // التنزيل التلقائي مرة واحدة، والزر يبقى لإعادة التنزيل
+            jobLink.click();
+            return remember(null);
+          }
+          jobMsg('الخادم يجهّز الفيديو الآن، يمكنك الخروج والعودة لاحقاً');
+        } catch {
+          jobMsg('انقطع الاتصال، أعيد المحاولة...');
+        }
+        await new Promise((done) => setTimeout(done, 3000));
       }
-      saveVideoBtn.disabled = true;
-      await audio.context.resume();
+    }
 
-      el.pause();
-      el.loop = false;
-      el.muted = false;
-      await new Promise((done) => { el.onseeked = done; el.currentTime = 0; });
+    function upload(url, token, body) {
+      return new Promise((done, fail) => {
+        const request = new XMLHttpRequest();
+        request.open('POST', url);
+        request.setRequestHeader('Authorization', `Bearer ${token}`);
+        request.upload.onprogress = (e) => jobMsg(`جارٍ رفع الفيديو ${Math.round((e.loaded / e.total) * 100)}% — لا تغلق الصفحة حتى يكتمل الرفع`);
+        request.onload = () => (request.status === 200 ? done(JSON.parse(request.responseText)) : fail(new Error(request.responseText)));
+        request.onerror = () => fail(new Error('انقطع الاتصال أثناء الرفع'));
+        request.send(body);
+      });
+    }
+
+    saveVideoBtn.addEventListener('click', async () => {
+      if (!video) return;
+      const token = window.sessionToken?.();
+      if (!token) return jobMsg('سجّل الدخول في «أرشيف الأخبار» أولاً');
+      if (videoFile.size > 290 * 1048576) return jobMsg('أقصى حجم للفيديو 290MB');
+      const file = videoFile;
+      saveVideoBtn.disabled = true;
+      watching = null;
+      jobLink.hidden = true;
+
+      overlayOnly = true;
+      renderTemplate();
+      const place = { ...placement };
+      const template = new Promise((done) => canvas.toBlob(done, 'image/png'));
+      overlayOnly = false;
       renderTemplate();
 
-      const stream = new MediaStream([...canvas.captureStream(30).getVideoTracks(), ...audio.out.stream.getAudioTracks()]);
-      const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 6000000 });
-      const chunks = [];
-      let cancelled = false;
-      const hidden = () => { if (document.hidden) recorder?.cancel(); };
-      const progress = () => videoMsg(`جارٍ تجهيز الفيديو ${Math.round((el.currentTime / el.duration) * 100) || 0}% — أبقِ الصفحة مفتوحة`);
-      recorder = {
-        cancel() {
-          cancelled = true;
-          if (rec.state !== 'inactive') rec.stop();
-        }
-      };
-      rec.ondataavailable = (e) => chunks.push(e.data);
-      // منع إطفاء الشاشة أثناء الفيديو الطويل، لأن إخفاء الصفحة يلغي الحفظ
-      const awake = await navigator.wakeLock?.request('screen').catch(() => null);
-      rec.onstop = async () => {
-        awake?.release();
-        document.removeEventListener('visibilitychange', hidden);
-        el.removeEventListener('timeupdate', progress);
-        el.onended = null;
-        recorder = null;
-        if (video !== el) { saveVideoBtn.disabled = false; return; }
-        el.loop = true;
-        el.muted = true;
-        el.play();
-        if (cancelled) {
-          saveVideoBtn.disabled = false;
-          return videoMsg('أُلغي الحفظ لأن الصفحة أُخفيت، أعد المحاولة');
-        }
-        // تسجيل المتصفح ملف مجزّأ تقرأ منه بعض التطبيقات الثانية الأولى فقط، فيعيد الخادم كتابته
-        let output = new Blob(chunks, { type });
-        let extension = type.startsWith('video/mp4') ? 'mp4' : 'webm';
-        let note = 'تم حفظ الفيديو';
-        videoMsg('جارٍ إنهاء الملف بمدته الكاملة، انتظر...');
-        try {
-          const token = window.sessionToken?.();
-          if (!token) throw new Error('سجّل الدخول في «أرشيف الأخبار»');
-          output = await sendToConverter(output, token);
-          extension = 'mp4';
-        } catch (err) {
-          note = `حُفظ دون معالجة، وقد يظهر بثانية واحدة: ${err.message}`;
-        }
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(output);
-        link.download = `alzmat-${currentTheme}-${Date.now()}.${extension}`;
-        link.click();
-        saveVideoBtn.disabled = false;
-        videoMsg(note);
-      };
-      document.addEventListener('visibilitychange', hidden);
-      el.addEventListener('timeupdate', progress);
-      el.onended = () => rec.stop();
-      progress();
-      rec.start();
-      el.play();
+      try {
+        const png = await template;
+        const query = new URLSearchParams({ png: png.size, ...place });
+        const { id } = await upload(`${CONVERTER}/jobs?${query}`, token, new Blob([png, file]));
+        remember(id);
+        watchJob(id);
+      } catch (err) {
+        jobMsg(`تعذر رفع الفيديو: ${err.message}`);
+      }
+      saveVideoBtn.disabled = false;
     });
+
+    // عند العودة إلى الصفحة نتابع الفيديو الذي لم يُنزَّل بعد
+    try {
+      const pending = localStorage.getItem(JOB_KEY);
+      if (pending) watchJob(pending);
+    } catch {}
 
     document.fonts.ready.then(renderTemplate);
     renderTemplate();
