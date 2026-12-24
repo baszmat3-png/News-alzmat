@@ -1097,6 +1097,7 @@
         el.height = el.videoHeight;
         uploadedImg = el;
         imageInput.value = '';
+        window.setEditorSource?.(null); // القص والتعديل للصور فقط
         resetView();
         canvas.style.touchAction = 'none';
         canvas.style.cursor = 'move';
