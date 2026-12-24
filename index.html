@@ -70,7 +70,7 @@
 
     .theme-switcher {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: 1fr 1fr 1fr;
       gap: 10px;
     }
 
@@ -114,6 +114,16 @@
     .theme-btn.red.active {
       border-color: #ff9c9c;
       box-shadow: 0 0 0 2px rgba(255, 110, 110, 0.28), 0 8px 20px rgba(140, 10, 16, 0.55);
+    }
+
+    .theme-btn.news {
+      background: linear-gradient(135deg, #1246e0, #061a6e);
+      border-color: #1c3fae;
+    }
+
+    .theme-btn.news.active {
+      border-color: #8cc8ff;
+      box-shadow: 0 0 0 2px rgba(90, 170, 255, 0.3), 0 8px 20px rgba(8, 36, 140, 0.55);
     }
 
     label {
@@ -251,7 +261,7 @@
   <div class="app">
     <aside class="controls">
       <h1>إعدادات قالب ALZMAT</h1>
-      <p>بدّل فوراً بين قالب «تصريح» الأزرق الداكن وقالب «عاجل» الأحمر، وارفع صورة الخلفية لتصديرها بجودة عالية.</p>
+      <p>بدّل فوراً بين قالب «تصريح» الأزرق الداكن وقالب «عاجل» الأحمر وقالب «خبر» الأزرق الملكي، وارفع صورة الخلفية لتصديرها بجودة عالية.</p>
 
       <div>
         <label>اختيار القالب (تبديل فوري)</label>
@@ -261,6 +271,9 @@
           </button>
           <button type="button" class="theme-btn red" id="themeRedBtn" data-theme="red">
             عاجل (أحمر قاني)
+          </button>
+          <button type="button" class="theme-btn news" id="themeNewsBtn" data-theme="news">
+            خبر (أزرق ملكي)
           </button>
         </div>
       </div>
@@ -348,7 +361,7 @@
         <label for="zoomInput">تكبير الصورة (اسحب الصورة لتحريكها)</label>
         <input type="range" id="zoomInput" min="1" max="3" step="0.01" value="1" style="width:100%" />
       </div>
-      <div class="hint">المقاس الافتراضي: 1080×1350 — يدعم التبديل الفوري بين ثيم «تصريح» وثيم «عاجل» مع الخطوط العربية واللاتينية.</div>
+      <div class="hint">المقاس الافتراضي: 1080×1350 — يدعم التبديل الفوري بين ثيم «تصريح» وثيم «عاجل» وثيم «خبر» مع الخطوط العربية واللاتينية.</div>
     </main>
   </div>
 
@@ -370,6 +383,8 @@
     const redrawBtn = document.getElementById('redrawBtn');
     const resetBtn = document.getElementById('resetBtn');
 
+    const themeNewsBtn = document.getElementById('themeNewsBtn');
+    const themeBadges = { blue: 'تصريح', red: 'عاجل', news: 'خبر' };
     let currentTheme = 'blue';
     let uploadedImg = null;
     const zoomInput = document.getElementById('zoomInput');
@@ -381,10 +396,11 @@
     }
 
     function setTheme(theme) {
-      currentTheme = theme === 'red' ? 'red' : 'blue';
+      currentTheme = themeBadges[theme] ? theme : 'blue';
       themeBlueBtn.classList.toggle('active', currentTheme === 'blue');
       themeRedBtn.classList.toggle('active', currentTheme === 'red');
-      badgeInput.value = currentTheme === 'red' ? 'عاجل' : 'تصريح';
+      themeNewsBtn.classList.toggle('active', currentTheme === 'news');
+      badgeInput.value = themeBadges[currentTheme];
       renderTemplate();
     }
 
@@ -455,11 +471,50 @@
       ctx.fillText('ارفع صورة من القائمة الجانبية لتظهر خلف القالب', w / 2, h * 0.42);
     }
 
+    // قالب «خبر»: شريط أزرق ملكي بلسان بارز على اليمين
+    function drawNewsFrame(w, h, barTop, badgeText, scale) {
+      ctx.save();
+      const grad = ctx.createLinearGradient(0, barTop, 0, h);
+      grad.addColorStop(0, '#1248e6');
+      grad.addColorStop(0.45, '#08269a');
+      grad.addColorStop(1, '#030b3a');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, barTop, w, h - barTop);
+
+      if (badgeText) {
+        ctx.font = `900 ${Math.round(62 * scale)}px Cairo, sans-serif`;
+        const left = w - Math.max(360, ctx.measureText(badgeText).width + 180);
+        const top = barTop - 100;
+        ctx.beginPath();
+        ctx.moveTo(left, barTop + 2);
+        ctx.bezierCurveTo(left + 50, barTop, left + 40, top, left + 100, top);
+        ctx.lineTo(w, top);
+        ctx.lineTo(w, barTop + 2);
+        ctx.fillStyle = '#1248e6';
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(badgeText, (left + 60 + w) / 2, top + 52);
+      }
+
+      const line = ctx.createLinearGradient(0, 0, w, 0);
+      line.addColorStop(0, '#1b6dff');
+      line.addColorStop(0.5, '#d5f0ff');
+      line.addColorStop(1, '#1b6dff');
+      ctx.shadowColor = '#3fa2ff';
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = line;
+      ctx.fillRect(0, barTop, w, 5);
+      ctx.restore();
+    }
+
     function renderTemplate() {
       const w = canvas.width;
       const h = canvas.height;
       const scale = parseFloat(fontScaleInput.value) || 1;
       const isRed = currentTheme === 'red';
+      const isNews = currentTheme === 'news';
 
       ctx.clearRect(0, 0, w, h);
 
@@ -551,7 +606,7 @@
       // 4. الشارة الجانبية ("تصريح" أو "عاجل")
       const barTop = h - 355;
       const badgeText = badgeInput.value.trim();
-      if (badgeText) {
+      if (badgeText && !isNews) {
         ctx.save();
         ctx.font = `800 ${Math.round(44 * scale)}px Cairo, sans-serif`;
         const padX = 38;
@@ -596,10 +651,11 @@
       }
       ctx.fillStyle = barGrad;
       ctx.fillRect(0, barTop, w, h - barTop);
+      if (isNews) drawNewsFrame(w, h, barTop, badgeText, scale);
 
       // خط فاصل علوي لامع للشريط
       ctx.fillStyle = isRed ? 'rgba(255,220,220,0.78)' : 'rgba(255,255,255,0.42)';
-      ctx.fillRect(0, barTop, w, 4);
+      if (!isNews) ctx.fillRect(0, barTop, w, 4);
 
       // 6. نص الخبر الرئيسي
       const headline = headlineInput.value.trim();
@@ -652,6 +708,7 @@
 
     themeBlueBtn.addEventListener('click', () => setTheme('blue'));
     themeRedBtn.addEventListener('click', () => setTheme('red'));
+    themeNewsBtn.addEventListener('click', () => setTheme('news'));
 
     imageInput.addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
