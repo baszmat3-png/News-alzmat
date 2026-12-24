@@ -254,6 +254,7 @@
       .controls { padding: 12px; }
       .theme-btn { font-size: 13px; }
     }
+    [hidden] { display: none !important; }
   </style>
 </head>
 <body>
@@ -343,6 +344,7 @@
         </form>
         <div id="archiveBox" hidden>
           <select id="archiveSelect"></select>
+          <div class="btns" id="imageRow" hidden><button class="btn-primary" id="savedImageBtn" type="button">تنزيل الصورة المحفوظة</button></div>
           <div class="btns">
             <button class="btn-secondary" id="saveNewsBtn" type="button">حفظ الخبر</button>
             <button class="btn-reset" id="logoutBtn" type="button">خروج</button>
@@ -784,19 +786,22 @@
         'sb_publishable_d3XW2TelXjoKw_nI055zJA_SQcT4z6L'
       );
       let rows = [];
+      let session = null;
 
       async function loadArchive() {
         const { data, error } = await db.from('alzmat_news').select('*')
           .order('created_at', { ascending: false }).limit(50);
         if (error) return msg('تعذر تحميل الأرشيف');
         rows = data;
+        $('imageRow').hidden = true;
         $('archiveSelect').replaceChildren(
           new Option(rows.length ? 'اختر خبراً لاسترجاعه' : 'لا توجد أخبار محفوظة', ''),
           ...rows.map((r) => new Option(`${r.news_date} — ${r.headline}`, r.id))
         );
       }
 
-      db.auth.onAuthStateChange((_event, session) => {
+      db.auth.onAuthStateChange((_event, current) => {
+        session = current;
         $('loginForm').hidden = !!session;
         $('archiveBox').hidden = !session;
         // setTimeout: supabase-js يمنع استدعاءه من داخل هذا المعالج مباشرة
@@ -819,6 +824,7 @@
       });
 
       let saving = false;
+      let lastSaved = '';
       async function saveNews() {
         const news = {
           theme: currentTheme,
@@ -827,16 +833,39 @@
           headline: headlineInput.value.trim()
         };
         if (!news.headline) return msg('اكتب نص الخبر أولاً');
-        if (rows.some((r) => Object.keys(news).every((k) => r[k] === news[k]))) return msg('الخبر محفوظ مسبقاً');
+        const image = canvas.toDataURL('image/jpeg', 0.92);
+        if (image === lastSaved) return msg('الخبر محفوظ مسبقاً');
         if (saving) return;
         saving = true;
-        const { error } = await db.from('alzmat_news').insert(news);
-        msg(error ? 'تعذر الحفظ في الأرشيف' : 'تم الحفظ في الأرشيف');
-        if (!error) await loadArchive();
+        msg('جارٍ الحفظ...');
+        try {
+          const path = `${session.user.id}/${Date.now()}.jpg`;
+          const blob = await (await fetch(image)).blob();
+          const upload = await db.storage.from('alzmat-news').upload(path, blob, { contentType: 'image/jpeg' });
+          if (upload.error) throw upload.error;
+          const { error } = await db.from('alzmat_news').insert({ ...news, image_path: path });
+          if (error) throw error;
+          lastSaved = image;
+          msg('تم حفظ الخبر وصورته في الأرشيف');
+          await loadArchive();
+        } catch {
+          msg('تعذر الحفظ في الأرشيف');
+        }
         saving = false;
       }
 
       $('saveNewsBtn').addEventListener('click', saveNews);
+
+      $('savedImageBtn').addEventListener('click', async () => {
+        const r = rows.find((x) => String(x.id) === $('archiveSelect').value);
+        if (!r?.image_path) return;
+        const { data, error } = await db.storage.from('alzmat-news')
+          .createSignedUrl(r.image_path, 60, { download: `alzmat-${r.theme}-${r.id}.jpg` });
+        if (error) return msg('تعذر تنزيل الصورة');
+        const link = document.createElement('a');
+        link.href = data.signedUrl;
+        link.click();
+      });
 
       // حفظ الصورة يحفظ الخبر تلقائياً في الأرشيف
       downloadBtn.addEventListener('click', () => {
@@ -846,6 +875,7 @@
 
       $('archiveSelect').addEventListener('change', (e) => {
         const r = rows.find((x) => String(x.id) === e.target.value);
+        $('imageRow').hidden = !r?.image_path;
         if (!r) return;
         dateInput.value = r.news_date.replaceAll('/', '-');
         headlineInput.value = r.headline;
