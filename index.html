@@ -818,19 +818,30 @@
         msg('');
       });
 
-      $('saveNewsBtn').addEventListener('click', async () => {
-        const headline = headlineInput.value.trim();
-        if (!headline) return msg('اكتب نص الخبر أولاً');
-        $('saveNewsBtn').disabled = true;
-        const { error } = await db.from('alzmat_news').insert({
+      let saving = false;
+      async function saveNews() {
+        const news = {
           theme: currentTheme,
           news_date: dateInput.value.replaceAll('-', '/'),
           badge: badgeInput.value.trim(),
-          headline
-        });
-        $('saveNewsBtn').disabled = false;
-        msg(error ? 'تعذر الحفظ' : 'تم الحفظ');
-        if (!error) loadArchive();
+          headline: headlineInput.value.trim()
+        };
+        if (!news.headline) return msg('اكتب نص الخبر أولاً');
+        if (rows.some((r) => Object.keys(news).every((k) => r[k] === news[k]))) return msg('الخبر محفوظ مسبقاً');
+        if (saving) return;
+        saving = true;
+        const { error } = await db.from('alzmat_news').insert(news);
+        msg(error ? 'تعذر الحفظ في الأرشيف' : 'تم الحفظ في الأرشيف');
+        if (!error) await loadArchive();
+        saving = false;
+      }
+
+      $('saveNewsBtn').addEventListener('click', saveNews);
+
+      // حفظ الصورة يحفظ الخبر تلقائياً في الأرشيف
+      downloadBtn.addEventListener('click', () => {
+        if ($('archiveBox').hidden) return msg('لم يُحفظ الخبر في الأرشيف: سجّل الدخول أولاً');
+        saveNews();
       });
 
       $('archiveSelect').addEventListener('change', (e) => {
