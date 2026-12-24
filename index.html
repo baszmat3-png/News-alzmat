@@ -1065,7 +1065,8 @@
         el.play();
         drawVideoFrames(el);
       };
-      el.onerror = () => videoMsg('تعذر فتح هذا الفيديو');
+      // سبب الفشل يظهر في الرسالة لمعرفة المشكلة
+      el.onerror = () => videoMsg(`تعذر فتح هذا الفيديو — ${file.type || 'نوع غير معروف'}، ${(file.size / 1048576).toFixed(1)}MB، رمز ${el.error?.code} ${el.error?.message || ''}`);
       el.src = URL.createObjectURL(file);
       video = el;
     });
