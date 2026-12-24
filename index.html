@@ -220,6 +220,31 @@
       color: var(--text-muted);
       text-align: center;
     }
+
+    /* تنسيق الواجهة */
+    body { background: radial-gradient(900px 500px at 50% -100px, #1a2638, transparent), var(--bg-dark); }
+    .controls { gap: 12px; border-radius: 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35); }
+    .controls h1 { text-align: center; font-size: 22px; margin: 0; }
+    .controls h1::after { content: ''; display: block; width: 56px; height: 3px; margin: 8px auto 0; border-radius: 3px; background: var(--accent); }
+    .controls > p { text-align: center; }
+    .controls > div { background: #111925; border: 1px solid #223047; border-radius: 14px; padding: 14px; }
+    .controls > .btns { margin: 0; }
+    label { color: var(--text-muted); margin-bottom: 8px; }
+    input[type="text"], input[type="password"], input[type="date"], input[type="file"], textarea, select { min-height: 46px; border-radius: 10px; }
+    input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    input[type="date"] { color-scheme: dark; }
+    input[type="file"] { padding: 6px; border-style: dashed; }
+    input[type="file"]::file-selector-button { background: #233042; color: var(--text-main); border: 0; border-radius: 8px; padding: 8px 14px; margin-inline-end: 10px; font-family: inherit; font-weight: 700; }
+    .theme-btn { min-height: 48px; padding: 10px 6px; }
+    .btn-primary { min-height: 52px; font-size: 16px; box-shadow: 0 8px 20px rgba(183, 133, 45, 0.3); }
+
+    @media (max-width: 960px) {
+      body { padding: 10px; }
+      .app { gap: 14px; }
+      .preview-wrap { order: -1; }
+      .controls { padding: 12px; }
+      .theme-btn { font-size: 13px; }
+    }
   </style>
 </head>
 <body>
