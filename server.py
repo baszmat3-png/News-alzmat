@@ -1,5 +1,6 @@
 # محوّل الفيديو: يستقبل أي صيغة من مستخدم مسجّل في Supabase ويعيدها MP4
-import json, os, shutil, subprocess, tempfile, threading, urllib.request
+import json, os, secrets, shutil, subprocess, tempfile, threading, time, urllib.request
+from urllib.parse import parse_qs, urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 SUPABASE_URL = os.environ['SUPABASE_URL']
@@ -10,6 +11,43 @@ MAX_BYTES = 300 * 1024 * 1024
 # صيغ الحاويات المسموحة فقط؛ قوائم التشغيل مثل m3u8 تستطيع قراءة ملفات الخادم
 FORMATS = 'mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,asf,flv,mpeg,mpegts,mpegvideo,ogg,gif'
 busy = threading.Lock()
+# مهام تركيب القالب: تكمل في الخادم حتى لو أغلق المستخدم الصفحة
+JOBS = tempfile.mkdtemp()
+jobs = {}
+KEEP_SECONDS = 6 * 3600
+
+
+def cleanup():
+    for key, job in list(jobs.items()):
+        if job['status'] in ('done', 'error') and time.time() - job['time'] > KEEP_SECONDS:
+            shutil.rmtree(f'{JOBS}/{key}', ignore_errors=True)
+            del jobs[key]
+
+
+def compose(key, x, y, w, h):
+    folder = f'{JOBS}/{key}'
+    with busy:
+        jobs[key]['status'] = 'working'
+        try:
+            subprocess.run([
+                'ffmpeg', '-v', 'error',
+                '-f', 'lavfi', '-i', 'color=c=0x090d14:s=1080x1350:r=30',
+                '-protocol_whitelist', 'file', '-format_whitelist', FORMATS, '-i', f'{folder}/in',
+                '-f', 'image2', '-loop', '1', '-i', f'{folder}/template.png',
+                '-filter_complex',
+                f'[1:v:0]scale={w}:{h},setsar=1[v];[0:v][v]overlay={x}:{y}:shortest=1[b];'
+                '[b][2:v]overlay=0:0:shortest=1,format=yuv420p[out]',
+                '-map', '[out]', '-map', '1:a:0?',
+                '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23',
+                '-c:a', 'aac', '-movflags', '+faststart', f'{folder}/out.mp4'
+            ], check=True, timeout=3600)
+            jobs[key].update(status='done', time=time.time())
+            print(f"job done, {os.path.getsize(f'{folder}/out.mp4')} bytes")
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+            jobs[key].update(status='error', time=time.time())
+            print(f'job failed: {error.__class__.__name__}')
+        for name in ('in', 'template.png'):
+            os.remove(f'{folder}/{name}')
 
 
 def allowed(token):
@@ -30,8 +68,10 @@ class Handler(BaseHTTPRequestHandler):
         self.head(status, len(body), kind)
         self.wfile.write(body)
 
-    def head(self, status, length, kind):
+    def head(self, status, length, kind, disposition=None):
         self.send_response(status)
+        if disposition:
+            self.send_header('Content-Disposition', disposition)
         self.send_header('Access-Control-Allow-Origin', ALLOWED_ORIGIN)
         self.send_header('Access-Control-Allow-Headers', 'Authorization, Content-Type')
         self.send_header('Content-Type', kind)
@@ -45,7 +85,50 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(204)
 
     def do_GET(self):
-        self.reply(200, b'ok')
+        # المعرّف العشوائي الطويل هو مفتاح الوصول، حتى يستطيع مدير التنزيلات جلب الملف
+        parts = urlsplit(self.path).path.strip('/').split('/')
+        if parts[0] not in ('jobs', 'files'):
+            return self.reply(200, b'ok')
+        job = jobs.get(parts[-1])
+        if not job:
+            return self.fail(404, 'انتهت صلاحية هذا الفيديو')
+        if parts[0] == 'jobs':
+            return self.reply(200, json.dumps({'status': job['status']}).encode(), 'application/json')
+        if job['status'] != 'done':
+            return self.fail(409, 'الفيديو لم يجهز بعد')
+        path = f'{JOBS}/{parts[-1]}/out.mp4'
+        self.head(200, os.path.getsize(path), 'video/mp4', f'attachment; filename="alzmat-{int(job["time"])}.mp4"')
+        with open(path, 'rb') as file:
+            shutil.copyfileobj(file, self.wfile)
+
+    def receive(self, path, length):
+        with open(path, 'wb') as file:
+            while length:
+                chunk = self.rfile.read(min(length, 1 << 20))
+                if not chunk:
+                    raise ConnectionError('انقطع الرفع')
+                file.write(chunk)
+                length -= len(chunk)
+
+    # الجسم: صورة القالب الشفافة ثم الفيديو الأصلي
+    def new_job(self, length):
+        query = parse_qs(urlsplit(self.path).query)
+        try:
+            png, x, y, w, h = (int(query[name][0]) for name in ('png', 'x', 'y', 'w', 'h'))
+        except (KeyError, ValueError):
+            return self.fail(400, 'طلب غير صالح')
+        if not (0 < png < length and 0 < w <= 20000 and 0 < h <= 20000 and abs(x) <= 20000 and abs(y) <= 20000):
+            return self.fail(400, 'طلب غير صالح')
+        cleanup()
+        if sum(job['status'] in ('queued', 'working') for job in jobs.values()) >= 3:
+            return self.fail(429, 'هناك فيديوهات قيد التجهيز، أعد المحاولة بعد قليل')
+        key = secrets.token_urlsafe(24)
+        os.mkdir(f'{JOBS}/{key}')
+        self.receive(f'{JOBS}/{key}/template.png', png)
+        self.receive(f'{JOBS}/{key}/in', length - png)
+        jobs[key] = {'status': 'queued', 'time': time.time()}
+        threading.Thread(target=compose, args=(key, x, y, w, h), daemon=True).start()
+        self.reply(200, json.dumps({'id': key}).encode(), 'application/json')
 
     def do_POST(self):
         length = int(self.headers.get('Content-Length') or 0)
@@ -53,6 +136,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.fail(401, 'سجّل الدخول بحساب مسموح له')
         if not 0 < length <= MAX_BYTES:
             return self.fail(413, 'حجم الفيديو أكبر من 300MB')
+        if urlsplit(self.path).path == '/jobs':
+            return self.new_job(length)
         if not busy.acquire(blocking=False):
             return self.fail(429, 'المحوّل مشغول، أعد المحاولة بعد قليل')
         try:
