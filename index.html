@@ -386,8 +386,9 @@
         <canvas id="templateCanvas" width="1080" height="1440"></canvas>
       </div>
       <div style="width:100%;max-width:680px">
-        <label for="zoomInput">تكبير الصورة (اسحب الصورة لتحريكها)</label>
-        <input type="range" id="zoomInput" min="1" max="3" step="0.01" value="1" style="width:100%" />
+        <label for="zoomInput">تكبير وتصغير الصورة (اسحبها لتحريكها): <output id="zoomValue" dir="ltr">1.00x</output></label>
+        <input type="range" id="zoomInput" min="0.5" max="3" step="0.01" value="1" style="width:100%" />
+        <div class="btns"><button class="btn-secondary" id="resetViewBtn" type="button" style="grid-column: 1 / -1">إعادة ضبط موضع وحجم الصورة</button></div>
       </div>
       <div class="hint">المقاس الافتراضي: 1080×1440 (طولي 3:4) — يدعم التبديل الفوري بين ثيم «تصريح» وثيم «عاجل» وثيم «خبر» مع الخطوط العربية واللاتينية.</div>
     </main>
@@ -431,6 +432,7 @@
 
     function resetView() {
       zoomInput.value = '1';
+      document.getElementById('zoomValue').textContent = '1.00x';
       panX = panY = 0;
     }
 
@@ -773,15 +775,18 @@
             offsetX = (w - drawW) / 2;
           }
         }
-        // التكبير والتحريك، مع إبقاء الصورة ضمن حدود الإطار
+        // التكبير والتصغير والتحريك الحر في كل الاتجاهات
         drawW *= Number(zoomInput.value);
         drawH *= Number(zoomInput.value);
-        const maxX = Math.abs(drawW - w) / 2;
-        const maxY = Math.abs(drawH - photoH) / 2;
+        const maxX = Math.max(750, Math.abs(drawW - w) / 2);
+        const maxY = Math.max(750, Math.abs(drawH - photoH) / 2);
         panX = Math.max(-maxX, Math.min(maxX, panX));
         panY = Math.max(-maxY, Math.min(maxY, panY));
         offsetX = (w - drawW) / 2 + panX;
         offsetY = (photoH - drawH) / 2 + panY;
+        // خلفية داكنة خلف الأجزاء التي لا تغطيها الصورة
+        ctx.fillStyle = '#090d14';
+        ctx.fillRect(0, 0, w, h);
         ctx.drawImage(uploadedImg, offsetX, offsetY, drawW, drawH);
       } else {
         drawPlaceholderBackground(w, h);
@@ -952,7 +957,21 @@
 
     redrawBtn.addEventListener('click', renderTemplate);
 
-    zoomInput.addEventListener('input', renderTemplate);
+    function applyZoom() {
+      document.getElementById('zoomValue').textContent = `${Number(zoomInput.value).toFixed(2)}x`;
+      renderTemplate();
+    }
+    zoomInput.addEventListener('input', applyZoom);
+    canvas.addEventListener('wheel', (e) => {
+      if (!uploadedImg) return;
+      e.preventDefault();
+      zoomInput.value = Number(zoomInput.value) + (e.deltaY < 0 ? 0.08 : -0.08);
+      applyZoom();
+    }, { passive: false });
+    document.getElementById('resetViewBtn').addEventListener('click', () => {
+      resetView();
+      renderTemplate();
+    });
 
     let drag = null;
     canvas.addEventListener('pointerdown', (e) => {
