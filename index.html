@@ -379,6 +379,12 @@
         </div>
         <p id="archiveMsg" role="status"></p>
       </div>
+      <div>
+        <label for="videoInput">فيديو تحت القالب</label>
+        <input type="file" id="videoInput" accept="video/*" />
+        <div class="btns" id="videoRow" hidden><button class="btn-primary" id="saveVideoBtn" type="button" style="grid-column: 1 / -1">حفظ الفيديو مع القالب</button></div>
+        <p id="videoMsg" role="status"></p>
+      </div>
     </aside>
 
     <main class="preview-wrap">
@@ -936,6 +942,7 @@
     imageInput.addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
+      stopVideo();
       const reader = new FileReader();
       reader.onload = (ev) => {
         const img = new Image();
@@ -1007,6 +1014,121 @@
       link.download = `alzmat-${currentTheme}-${Date.now()}.png`;
       link.href = canvas.toDataURL('image/png');
       link.click();
+    });
+
+    // الفيديو يأخذ مكان الصورة خلف القالب، ويُعاد رسم القالب فوق كل إطار
+    const videoInput = document.getElementById('videoInput');
+    const videoRow = document.getElementById('videoRow');
+    const saveVideoBtn = document.getElementById('saveVideoBtn');
+    const videoMsg = (t) => { document.getElementById('videoMsg').textContent = t; };
+    let video = null;
+    let audio = null;
+    let recorder = null;
+
+    function stopVideo() {
+      if (!video) return;
+      if (recorder) recorder.cancel();
+      video.pause();
+      URL.revokeObjectURL(video.src);
+      video = null;
+      audio = null;
+      uploadedImg = null;
+      videoInput.value = '';
+      videoRow.hidden = true;
+      videoMsg('');
+    }
+
+    function drawVideoFrames(el) {
+      if (video !== el) return;
+      if (!el.paused) renderTemplate();
+      requestAnimationFrame(() => drawVideoFrames(el));
+    }
+
+    videoInput.addEventListener('change', () => {
+      const file = videoInput.files[0];
+      if (!file) return;
+      stopVideo();
+      const el = document.createElement('video');
+      el.muted = true;
+      el.loop = true;
+      el.playsInline = true;
+      el.onloadeddata = () => {
+        el.onloadeddata = null;
+        el.width = el.videoWidth;
+        el.height = el.videoHeight;
+        uploadedImg = el;
+        imageInput.value = '';
+        resetView();
+        canvas.style.touchAction = 'none';
+        canvas.style.cursor = 'move';
+        videoRow.hidden = false;
+        el.play();
+        drawVideoFrames(el);
+      };
+      el.onerror = () => videoMsg('تعذر فتح هذا الفيديو');
+      el.src = URL.createObjectURL(file);
+      video = el;
+    });
+
+    saveVideoBtn.addEventListener('click', async () => {
+      if (!video || recorder) return;
+      const el = video;
+      const type = ['video/mp4;codecs=avc1.64002A,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm']
+        .find((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
+      if (!type || !canvas.captureStream) return videoMsg('متصفحك لا يدعم حفظ الفيديو، جرّب Chrome');
+
+      // الصوت يمر عبر AudioContext إلى التسجيل فقط
+      if (!audio) {
+        const context = new AudioContext();
+        const out = context.createMediaStreamDestination();
+        context.createMediaElementSource(el).connect(out);
+        audio = { context, out };
+      }
+      saveVideoBtn.disabled = true;
+      await audio.context.resume();
+
+      el.pause();
+      el.loop = false;
+      el.muted = false;
+      await new Promise((done) => { el.onseeked = done; el.currentTime = 0; });
+      renderTemplate();
+
+      const stream = new MediaStream([...canvas.captureStream(30).getVideoTracks(), ...audio.out.stream.getAudioTracks()]);
+      const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8000000 });
+      const chunks = [];
+      let cancelled = false;
+      const hidden = () => { if (document.hidden) recorder?.cancel(); };
+      const progress = () => videoMsg(`جارٍ تجهيز الفيديو ${Math.round((el.currentTime / el.duration) * 100) || 0}% — أبقِ الصفحة مفتوحة`);
+      recorder = {
+        cancel() {
+          cancelled = true;
+          if (rec.state !== 'inactive') rec.stop();
+        }
+      };
+      rec.ondataavailable = (e) => chunks.push(e.data);
+      rec.onstop = () => {
+        document.removeEventListener('visibilitychange', hidden);
+        el.removeEventListener('timeupdate', progress);
+        el.onended = null;
+        recorder = null;
+        saveVideoBtn.disabled = false;
+        if (video !== el) return;
+        el.loop = true;
+        el.muted = true;
+        el.play();
+        if (cancelled) return videoMsg('أُلغي الحفظ لأن الصفحة أُخفيت، أعد المحاولة');
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob(chunks, { type }));
+        link.download = `alzmat-${currentTheme}-${Date.now()}.${type.startsWith('video/mp4') ? 'mp4' : 'webm'}`;
+        link.click();
+        videoMsg('تم حفظ الفيديو');
+      };
+      document.addEventListener('visibilitychange', hidden);
+      el.addEventListener('timeupdate', progress);
+      el.onended = () => rec.stop();
+      progress();
+      rec.start();
+      el.play();
     });
 
     document.fonts.ready.then(renderTemplate);
