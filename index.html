@@ -125,6 +125,7 @@
     }
 
     input[type="text"],
+    input[type="password"],
     input[type="file"],
     textarea,
     select {
@@ -292,6 +293,24 @@
         <button class="btn-primary" id="downloadBtn" type="button">حفظ الصورة النهائية (PNG)</button>
         <button class="btn-secondary" id="redrawBtn" type="button">تحديث القالب</button>
         <button class="btn-reset" id="resetBtn" type="button">استعادة الافتراضي</button>
+      </div>
+      <div>
+        <label>أرشيف الأخبار</label>
+        <form id="loginForm">
+          <div class="row-2">
+            <input type="text" id="emailInput" placeholder="البريد الإلكتروني" autocomplete="username" dir="ltr" />
+            <input type="password" id="passwordInput" placeholder="كلمة المرور" autocomplete="current-password" dir="ltr" />
+          </div>
+          <div class="btns"><button class="btn-primary" type="submit">تسجيل الدخول</button></div>
+        </form>
+        <div id="archiveBox" hidden>
+          <select id="archiveSelect"></select>
+          <div class="btns">
+            <button class="btn-secondary" id="saveNewsBtn" type="button">حفظ الخبر</button>
+            <button class="btn-reset" id="logoutBtn" type="button">خروج</button>
+          </div>
+        </div>
+        <p id="archiveMsg" role="status"></p>
       </div>
     </aside>
 
@@ -628,6 +647,81 @@
 
     document.fonts.ready.then(renderTemplate);
     renderTemplate();
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      const msg = (t) => { $('archiveMsg').textContent = t; };
+      if (!window.supabase) {
+        $('loginForm').hidden = true;
+        msg('تعذر الاتصال بالأرشيف');
+        return;
+      }
+      const db = window.supabase.createClient(
+        'https://matmjscmabwbjzlynmxo.supabase.co',
+        'sb_publishable_d3XW2TelXjoKw_nI055zJA_SQcT4z6L'
+      );
+      let rows = [];
+
+      async function loadArchive() {
+        const { data, error } = await db.from('alzmat_news').select('*')
+          .order('created_at', { ascending: false }).limit(50);
+        if (error) return msg('تعذر تحميل الأرشيف');
+        rows = data;
+        $('archiveSelect').replaceChildren(
+          new Option(rows.length ? 'اختر خبراً لاسترجاعه' : 'لا توجد أخبار محفوظة', ''),
+          ...rows.map((r) => new Option(`${r.news_date} — ${r.headline}`, r.id))
+        );
+      }
+
+      db.auth.onAuthStateChange((_event, session) => {
+        $('loginForm').hidden = !!session;
+        $('archiveBox').hidden = !session;
+        // setTimeout: supabase-js يمنع استدعاءه من داخل هذا المعالج مباشرة
+        if (session) setTimeout(loadArchive);
+      });
+
+      $('loginForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const { error } = await db.auth.signInWithPassword({
+          email: $('emailInput').value.trim(),
+          password: $('passwordInput').value
+        });
+        msg(error ? 'فشل تسجيل الدخول: تأكد من البريد وكلمة المرور' : '');
+        if (!error) $('passwordInput').value = '';
+      });
+
+      $('logoutBtn').addEventListener('click', async () => {
+        await db.auth.signOut();
+        msg('');
+      });
+
+      $('saveNewsBtn').addEventListener('click', async () => {
+        const headline = headlineInput.value.trim();
+        if (!headline) return msg('اكتب نص الخبر أولاً');
+        $('saveNewsBtn').disabled = true;
+        const { error } = await db.from('alzmat_news').insert({
+          theme: currentTheme,
+          news_date: dateInput.value.trim(),
+          badge: badgeInput.value.trim(),
+          headline
+        });
+        $('saveNewsBtn').disabled = false;
+        msg(error ? 'تعذر الحفظ' : 'تم الحفظ');
+        if (!error) loadArchive();
+      });
+
+      $('archiveSelect').addEventListener('change', (e) => {
+        const r = rows.find((x) => String(x.id) === e.target.value);
+        if (!r) return;
+        dateInput.value = r.news_date;
+        headlineInput.value = r.headline;
+        setTheme(r.theme);
+        badgeInput.value = r.badge;
+        renderTemplate();
+      });
+    })();
   </script>
 </body>
 </html>
