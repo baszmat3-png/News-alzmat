@@ -34,7 +34,7 @@
       max-width: 1240px;
       margin: 0 auto;
       display: grid;
-      grid-template-columns: 370px 1fr;
+      grid-template-columns: 380px 1fr;
       gap: 24px;
       align-items: start;
     }
@@ -66,6 +66,54 @@
       font-size: 13px;
       color: var(--text-muted);
       line-height: 1.6;
+    }
+
+    .theme-switcher {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .theme-btn {
+      border: 2px solid transparent;
+      border-radius: 10px;
+      padding: 12px 10px;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      color: #fff;
+      transition: transform 0.12s ease, box-shadow 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
+      opacity: 0.72;
+    }
+
+    .theme-btn:hover {
+      opacity: 0.92;
+    }
+
+    .theme-btn.active {
+      opacity: 1;
+      transform: translateY(-1px);
+    }
+
+    .theme-btn.blue {
+      background: linear-gradient(135deg, #27405e, #0d1929);
+      border-color: #314c6e;
+    }
+
+    .theme-btn.blue.active {
+      border-color: #8bb8f0;
+      box-shadow: 0 0 0 2px rgba(139, 184, 240, 0.25), 0 8px 20px rgba(13, 25, 41, 0.6);
+    }
+
+    .theme-btn.red {
+      background: linear-gradient(135deg, #c81018, #5c060a);
+      border-color: #7d151a;
+    }
+
+    .theme-btn.red.active {
+      border-color: #ff9c9c;
+      box-shadow: 0 0 0 2px rgba(255, 110, 110, 0.28), 0 8px 20px rgba(140, 10, 16, 0.55);
     }
 
     label {
@@ -176,7 +224,19 @@
   <div class="app">
     <aside class="controls">
       <h1>إعدادات قالب ALZMAT</h1>
-      <p>ارفع أي صورة وسيتم وضع القالب الإخباري فوقها بنفس الأسلوب والخط والألوان، مع إمكانية حفظ الصورة النهائية.</p>
+      <p>بدّل فوراً بين قالب «تصريح» الأزرق الداكن وقالب «عاجل» الأحمر، وارفع صورة الخلفية لتصديرها بجودة عالية.</p>
+
+      <div>
+        <label>اختيار القالب (تبديل فوري)</label>
+        <div class="theme-switcher">
+          <button type="button" class="theme-btn blue active" id="themeBlueBtn" data-theme="blue">
+            تصريح (أزرق داكن)
+          </button>
+          <button type="button" class="theme-btn red" id="themeRedBtn" data-theme="red">
+            عاجل (أحمر قاني)
+          </button>
+        </div>
+      </div>
 
       <div>
         <label for="imageInput">رفع صورة الخلفية</label>
@@ -239,7 +299,7 @@
       <div class="canvas-box">
         <canvas id="templateCanvas" width="1080" height="1350"></canvas>
       </div>
-      <div class="hint">المقاس الافتراضي: 1080×1350 — يدعم الخطوط العربية واللاتينية مع ظلال وتدرج شريط إخباري داكن.</div>
+      <div class="hint">المقاس الافتراضي: 1080×1350 — يدعم التبديل الفوري بين ثيم «تصريح» وثيم «عاجل» مع الخطوط العربية واللاتينية.</div>
     </main>
   </div>
 
@@ -247,6 +307,8 @@
     const canvas = document.getElementById('templateCanvas');
     const ctx = canvas.getContext('2d');
 
+    const themeBlueBtn = document.getElementById('themeBlueBtn');
+    const themeRedBtn = document.getElementById('themeRedBtn');
     const imageInput = document.getElementById('imageInput');
     const dateInput = document.getElementById('dateInput');
     const badgeInput = document.getElementById('badgeInput');
@@ -259,7 +321,16 @@
     const redrawBtn = document.getElementById('redrawBtn');
     const resetBtn = document.getElementById('resetBtn');
 
+    let currentTheme = 'blue';
     let uploadedImg = null;
+
+    function setTheme(theme) {
+      currentTheme = theme === 'red' ? 'red' : 'blue';
+      themeBlueBtn.classList.toggle('active', currentTheme === 'blue');
+      themeRedBtn.classList.toggle('active', currentTheme === 'red');
+      badgeInput.value = currentTheme === 'red' ? 'عاجل' : 'تصريح';
+      renderTemplate();
+    }
 
     function wrapText(context, text, maxWidth) {
       const paragraphs = text.split('\n');
@@ -280,6 +351,16 @@
         lines.push(current);
       }
       return lines;
+    }
+
+    function roundRect(c, x, y, w, h, r) {
+      c.beginPath();
+      c.moveTo(x + r, y);
+      c.arcTo(x + w, y, x + w, y + h, r);
+      c.arcTo(x + w, y + h, x, y + h, r);
+      c.arcTo(x, y + h, x, y, r);
+      c.arcTo(x, y, x + w, y, r);
+      c.closePath();
     }
 
     function drawSocialIcons(startX, y, size, gap) {
@@ -304,16 +385,6 @@
       ctx.restore();
     }
 
-    function roundRect(c, x, y, w, h, r) {
-      c.beginPath();
-      c.moveTo(x + r, y);
-      c.arcTo(x + w, y, x + w, y + h, r);
-      c.arcTo(x + w, y + h, x, y + h, r);
-      c.arcTo(x, y + h, x, y, r);
-      c.arcTo(x, y, x + w, y, r);
-      c.closePath();
-    }
-
     function drawPlaceholderBackground(w, h) {
       const grad = ctx.createLinearGradient(0, 0, w, h);
       grad.addColorStop(0, '#3e2d22');
@@ -322,7 +393,7 @@
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, w, h);
 
-      ctx.fillStyle = 'rgba(255,255,255,0.14)';
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
       ctx.font = '700 32px Cairo, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('ارفع صورة من القائمة الجانبية لتظهر خلف القالب', w / 2, h * 0.42);
@@ -332,9 +403,11 @@
       const w = canvas.width;
       const h = canvas.height;
       const scale = parseFloat(fontScaleInput.value) || 1;
+      const isRed = currentTheme === 'red';
 
       ctx.clearRect(0, 0, w, h);
 
+      // 1. رسم صورة الخلفية
       if (uploadedImg) {
         const imgRatio = uploadedImg.width / uploadedImg.height;
         const canvasRatio = w / h;
@@ -368,12 +441,14 @@
         drawPlaceholderBackground(w, h);
       }
 
+      // تدرج خفيف أعلى الصورة لتحسين وضوح التاريخ والشعار
       const topGrad = ctx.createLinearGradient(0, 0, 0, 210);
       topGrad.addColorStop(0, 'rgba(0,0,0,0.58)');
       topGrad.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = topGrad;
       ctx.fillRect(0, 0, w, 210);
 
+      // 2. التاريخ أعلى اليسار
       const dateText = dateInput.value.trim();
       if (dateText) {
         ctx.save();
@@ -388,6 +463,7 @@
         ctx.restore();
       }
 
+      // 3. الشعار العلوي (ALZMAT) أعلى اليمين
       const brandTop = brandTopInput.value.trim();
       if (brandTop) {
         ctx.save();
@@ -407,25 +483,31 @@
         ctx.restore();
       }
 
-      const badgeText = badgeInput.value.trim();
+      // 4. الشارة الجانبية ("تصريح" أو "عاجل")
       const barTop = h - 355;
+      const badgeText = badgeInput.value.trim();
       if (badgeText) {
         ctx.save();
         ctx.font = `800 ${Math.round(44 * scale)}px Cairo, sans-serif`;
-        const padX = 36;
-        const badgeW = Math.max(190, ctx.measureText(badgeText).width + padX * 2);
+        const padX = 38;
+        const badgeW = Math.max(195, ctx.measureText(badgeText).width + padX * 2);
         const badgeH = 74;
         const badgeX = w - badgeW - 36;
         const badgeY = barTop - badgeH + 6;
 
         const badgeGrad = ctx.createLinearGradient(badgeX, badgeY, badgeX + badgeW, badgeY + badgeH);
-        badgeGrad.addColorStop(0, '#162436');
-        badgeGrad.addColorStop(1, '#09101a');
+        if (isRed) {
+          badgeGrad.addColorStop(0, '#d9141c');
+          badgeGrad.addColorStop(1, '#6d070c');
+        } else {
+          badgeGrad.addColorStop(0, '#1e334d');
+          badgeGrad.addColorStop(1, '#09101a');
+        }
         ctx.fillStyle = badgeGrad;
         roundRect(ctx, badgeX, badgeY, badgeW, badgeH, 6);
         ctx.fill();
 
-        ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+        ctx.strokeStyle = isRed ? 'rgba(255,205,205,0.55)' : 'rgba(255,255,255,0.28)';
         ctx.lineWidth = 2;
         ctx.stroke();
 
@@ -436,16 +518,25 @@
         ctx.restore();
       }
 
+      // 5. الشريط الإخباري السفلي
       const barGrad = ctx.createLinearGradient(0, barTop, 0, h);
-      barGrad.addColorStop(0, '#2a3d54');
-      barGrad.addColorStop(0.16, '#142030');
-      barGrad.addColorStop(1, '#070c14');
+      if (isRed) {
+        barGrad.addColorStop(0, '#d9141c');
+        barGrad.addColorStop(0.24, '#7a080d');
+        barGrad.addColorStop(1, '#3a0305');
+      } else {
+        barGrad.addColorStop(0, '#2a3d54');
+        barGrad.addColorStop(0.18, '#142030');
+        barGrad.addColorStop(1, '#070c14');
+      }
       ctx.fillStyle = barGrad;
       ctx.fillRect(0, barTop, w, h - barTop);
 
-      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      // خط فاصل علوي لامع للشريط
+      ctx.fillStyle = isRed ? 'rgba(255,220,220,0.78)' : 'rgba(255,255,255,0.42)';
       ctx.fillRect(0, barTop, w, 4);
 
+      // 6. نص الخبر الرئيسي
       const headline = headlineInput.value.trim();
       if (headline) {
         ctx.save();
@@ -475,6 +566,7 @@
         ctx.restore();
       }
 
+      // 7. الشريط السفلي المصغر (أيقونات التواصل + الشعار السفلي)
       const footerY = h - 76;
       ctx.fillStyle = 'rgba(0,0,0,0.45)';
       ctx.fillRect(0, footerY - 12, w, 88);
@@ -492,6 +584,9 @@
         ctx.restore();
       }
     }
+
+    themeBlueBtn.addEventListener('click', () => setTheme('blue'));
+    themeRedBtn.addEventListener('click', () => setTheme('red'));
 
     imageInput.addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
@@ -515,19 +610,18 @@
 
     resetBtn.addEventListener('click', () => {
       dateInput.value = '2026/12/23';
-      badgeInput.value = 'تصريح';
       headlineInput.value = 'رئيس الوزراء العراقي علي الزيدي للسفير البريطاني: نرفض الاعتداء على سيادة البلد';
       brandTopInput.value = 'ALZMAT';
       brandBottomInput.value = 'ALZMAT';
       fontScaleInput.value = '1';
       fitModeInput.value = 'cover';
-      renderTemplate();
+      setTheme('blue');
     });
 
     downloadBtn.addEventListener('click', () => {
       renderTemplate();
       const link = document.createElement('a');
-      link.download = `alzmat-template-${Date.now()}.png`;
+      link.download = `alzmat-${currentTheme}-${Date.now()}.png`;
       link.href = canvas.toDataURL('image/png');
       link.click();
     });
