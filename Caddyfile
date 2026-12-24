@@ -1,0 +1,30 @@
+# نفس إعداد Railway الافتراضي، مع السماح بـ blob: و data: في media-src ليعمل الفيديو المختار من الهاتف
+{
+	admin off
+	persist_config off
+	auto_https off
+	log {
+		format json
+	}
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+:{$PORT:80} {
+	log {
+		format json
+	}
+	header {
+		X-XSS-Protection "1; mode=block"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Content-Security-Policy "default-src 'self'; img-src 'self' data: https: *; style-src 'self' 'unsafe-inline' https: *; script-src 'self' 'unsafe-inline' https: *; font-src 'self' data: https: *; connect-src 'self' https: *; media-src 'self' blob: data: https: *; object-src 'none'; frame-src 'self' https: *;"
+		-Server
+	}
+	root * .
+	encode gzip zstd
+	file_server {
+		hide .git .env* Caddyfile
+	}
+}
