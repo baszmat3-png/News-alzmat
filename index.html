@@ -126,6 +126,16 @@
       box-shadow: 0 0 0 2px rgba(90, 170, 255, 0.3), 0 8px 20px rgba(8, 36, 140, 0.55);
     }
 
+    .theme-btn.layout {
+      background: #0e141d;
+      border-color: #2e3d54;
+    }
+
+    .theme-btn.layout.active {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(212, 168, 79, 0.25);
+    }
+
     label {
       display: block;
       font-size: 13px;
@@ -262,6 +272,15 @@
     <aside class="controls">
       <h1>إعدادات قالب ALZMAT</h1>
       <p>بدّل فوراً بين قالب «تصريح» الأزرق الداكن وقالب «عاجل» الأحمر وقالب «خبر» الأزرق الملكي، وارفع صورة الخلفية لتصديرها بجودة عالية.</p>
+
+      <div>
+        <label>تصميم القالب</label>
+        <div class="theme-switcher">
+          <button type="button" class="theme-btn layout active" id="layoutClassicBtn" data-layout="classic">كلاسيكي</button>
+          <button type="button" class="theme-btn layout" id="layoutModernBtn" data-layout="modern">عصري</button>
+          <button type="button" class="theme-btn layout" id="layoutFramedBtn" data-layout="framed">مؤطّر</button>
+        </div>
+      </div>
 
       <div>
         <label>اختيار القالب (تبديل فوري)</label>
@@ -560,6 +579,161 @@
     const logoSelect = document.getElementById('logoSelect');
     logoSelect.addEventListener('input', () => renderTemplate());
 
+    // تصميما «عصري» و«مؤطّر»
+    const layoutColors = {
+      blue: { bar: ['#2a3d54', '#142030', '#070c14'], badge: ['#1b2d45', '#09101a'], border: 'rgba(186,230,253,0.42)', dot: '#7dd3fc', accent: '#f2cc78', line: 'rgba(242,204,120,0.75)', glow: 'rgba(125,211,252,0.45)', frame: '#d4a84f', panel: '#0b1626' },
+      red: { bar: ['#e01b24', '#8f0a0e', '#430306'], badge: ['#dc1c24', '#70060a'], border: 'rgba(255,210,200,0.52)', dot: '#ffef9f', accent: '#ff6b57', line: 'rgba(255,220,210,0.85)', glow: 'rgba(255,80,60,0.68)', frame: '#e02424', panel: '#52060a' },
+      news: { bar: ['#0d6ef3', '#073b94', '#02153d'], badge: ['#0a5fd6', '#042566'], border: 'rgba(186,230,253,0.55)', dot: '#93c5fd', accent: '#60a5fa', line: 'rgba(186,230,253,0.92)', glow: 'rgba(56,189,248,0.7)', frame: '#2563eb', panel: '#041f57' }
+    };
+    let currentLayout = 'classic';
+    const layoutButtons = document.querySelectorAll('[data-layout]');
+
+    function setLayout(layout) {
+      currentLayout = layout;
+      layoutButtons.forEach((b) => b.classList.toggle('active', b.dataset.layout === layout));
+      renderTemplate();
+    }
+    layoutButtons.forEach((b) => b.addEventListener('click', () => setLayout(b.dataset.layout)));
+
+    function verticalGradient(y0, y1, colors) {
+      const g = ctx.createLinearGradient(0, y0, 0, y1);
+      colors.forEach((color, i) => g.addColorStop(i / (colors.length - 1), color));
+      return g;
+    }
+
+    function drawSeparator(x1, x2, y, colors, glow) {
+      const g = ctx.createLinearGradient(x1, y, x2, y);
+      g.addColorStop(0, 'rgba(255,255,255,0)');
+      g.addColorStop(0.3, colors);
+      g.addColorStop(0.7, colors);
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.save();
+      ctx.strokeStyle = g;
+      ctx.lineWidth = 2.5;
+      ctx.shadowColor = glow;
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.moveTo(x1, y);
+      ctx.lineTo(x2, y);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // العنوان متمركز داخل المساحة المحددة
+    function drawBoxHeadline(boxTop, boxH, maxWidth, scale) {
+      const headline = headlineInput.value.trim();
+      if (!headline) return;
+      ctx.save();
+      let fontSize = Math.round(52 * scale);
+      ctx.font = `800 ${fontSize}px Cairo, sans-serif`;
+      let lines = wrapText(ctx, headline, maxWidth);
+      if (lines.length > 3) {
+        fontSize = Math.round(43 * scale);
+        ctx.font = `800 ${fontSize}px Cairo, sans-serif`;
+        lines = wrapText(ctx, headline, maxWidth);
+      }
+      lines = lines.slice(0, 4);
+      const lineHeight = Math.round(fontSize * 1.32);
+      const startY = boxTop + Math.max(0, (boxH - lines.length * lineHeight) / 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.shadowColor = 'rgba(0,0,0,0.75)';
+      ctx.shadowBlur = 9;
+      ctx.shadowOffsetY = 3;
+      lines.forEach((line, i) => ctx.fillText(line, canvas.width / 2, startY + i * lineHeight));
+      ctx.restore();
+    }
+
+    function slantedPath(x, y, width, height, skew) {
+      ctx.beginPath();
+      ctx.moveTo(x + skew, y);
+      ctx.lineTo(x + width, y);
+      ctx.lineTo(x + width - skew, y + height);
+      ctx.lineTo(x, y + height);
+      ctx.closePath();
+    }
+
+    function drawModern(w, h, scale) {
+      const c = layoutColors[currentTheme];
+      ctx.fillStyle = verticalGradient(h - 520, h, ['rgba(0,0,0,0)', 'rgba(0,0,0,0.78)']);
+      ctx.fillRect(0, h - 520, w, 520);
+
+      // البطاقة العائمة المائلة
+      const x = 48, y = h - 410, width = w - 96, height = 290, skew = 26;
+      ctx.save();
+      slantedPath(x, y, width, height, skew);
+      ctx.fillStyle = verticalGradient(y, y + height, c.bar);
+      ctx.shadowColor = 'rgba(0,0,0,0.65)';
+      ctx.shadowBlur = 32;
+      ctx.shadowOffsetY = 12;
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.strokeStyle = c.border;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+      drawSeparator(x + skew, x + width, y + 2, c.line, c.glow);
+
+      const badgeText = badgeInput.value.trim();
+      if (badgeText) {
+        ctx.save();
+        ctx.font = `900 ${Math.round(38 * scale)}px Cairo, sans-serif`;
+        const bw = Math.max(200, ctx.measureText(badgeText).width + 96);
+        const bh = 68;
+        const bx = x + width - bw - 34;
+        const by = y - bh / 2 - 4;
+        slantedPath(bx, by, bw, bh, 14);
+        ctx.fillStyle = verticalGradient(by, by + bh, c.badge);
+        ctx.fill();
+        ctx.strokeStyle = c.border;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = c.dot;
+        ctx.beginPath();
+        ctx.arc(bx + bw - 34, by + bh / 2, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(badgeText, bx + (bw - 24) / 2, by + bh / 2);
+        ctx.restore();
+      }
+
+      drawSeparator(x + 44, x + width - 44, y + 46, c.line, c.glow);
+      drawBoxHeadline(y + 56, height - 72, w - 204, scale);
+    }
+
+    function drawFramed(w, h, splitY, scale) {
+      const c = layoutColors[currentTheme];
+      ctx.fillStyle = verticalGradient(splitY, h, [c.panel, c.bar[2]]);
+      ctx.fillRect(0, splitY, w, h - splitY);
+      ctx.fillStyle = c.frame;
+      ctx.fillRect(0, splitY - 3, w, 6);
+
+      const badgeText = badgeInput.value.trim();
+      if (badgeText) {
+        ctx.save();
+        ctx.font = `900 ${Math.round(38 * scale)}px Cairo, sans-serif`;
+        const bw = Math.max(210, ctx.measureText(badgeText).width + 82);
+        const bh = 66;
+        roundRect(ctx, (w - bw) / 2, splitY - bh / 2, bw, bh, 33);
+        ctx.fillStyle = verticalGradient(splitY - bh / 2, splitY + bh / 2, c.badge);
+        ctx.fill();
+        ctx.strokeStyle = c.frame;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(badgeText, w / 2, splitY - 1);
+        ctx.restore();
+      }
+
+      drawSeparator(72, w - 72, splitY + 46, c.frame, c.glow);
+      drawBoxHeadline(splitY + 58, h - splitY - 156, w - 116, scale);
+    }
+
     function renderTemplate() {
       const w = canvas.width;
       const h = canvas.height;
@@ -567,22 +741,24 @@
       const isRed = currentTheme === 'red';
 
       ctx.clearRect(0, 0, w, h);
+      const splitY = Math.round(h * 0.68);
+      const photoH = currentLayout === 'framed' ? splitY : h;
 
       // 1. رسم صورة الخلفية
       if (uploadedImg) {
         const imgRatio = uploadedImg.width / uploadedImg.height;
-        const canvasRatio = w / h;
-        let drawW = w, drawH = h, offsetX = 0, offsetY = 0;
+        const canvasRatio = w / photoH;
+        let drawW = w, drawH = photoH, offsetX = 0, offsetY = 0;
 
         if (fitModeInput.value === 'cover') {
           if (imgRatio > canvasRatio) {
-            drawH = h;
-            drawW = h * imgRatio;
+            drawH = photoH;
+            drawW = photoH * imgRatio;
             offsetX = (w - drawW) / 2;
           } else {
             drawW = w;
             drawH = w / imgRatio;
-            offsetY = (h - drawH) / 2;
+            offsetY = (photoH - drawH) / 2;
           }
         } else {
           ctx.fillStyle = '#090d14';
@@ -590,10 +766,10 @@
           if (imgRatio > canvasRatio) {
             drawW = w;
             drawH = w / imgRatio;
-            offsetY = (h - drawH) / 2;
+            offsetY = (photoH - drawH) / 2;
           } else {
-            drawH = h;
-            drawW = h * imgRatio;
+            drawH = photoH;
+            drawW = photoH * imgRatio;
             offsetX = (w - drawW) / 2;
           }
         }
@@ -601,11 +777,11 @@
         drawW *= Number(zoomInput.value);
         drawH *= Number(zoomInput.value);
         const maxX = Math.abs(drawW - w) / 2;
-        const maxY = Math.abs(drawH - h) / 2;
+        const maxY = Math.abs(drawH - photoH) / 2;
         panX = Math.max(-maxX, Math.min(maxX, panX));
         panY = Math.max(-maxY, Math.min(maxY, panY));
         offsetX = (w - drawW) / 2 + panX;
-        offsetY = (h - drawH) / 2 + panY;
+        offsetY = (photoH - drawH) / 2 + panY;
         ctx.drawImage(uploadedImg, offsetX, offsetY, drawW, drawH);
       } else {
         drawPlaceholderBackground(w, h);
@@ -618,6 +794,13 @@
       ctx.fillStyle = topGrad;
       ctx.fillRect(0, 0, w, 210);
 
+      if (currentLayout === 'modern') {
+        ctx.fillStyle = 'rgba(7,12,22,0.72)';
+        ctx.fillRect(0, 0, w, 170);
+        ctx.fillStyle = layoutColors[currentTheme].accent;
+        ctx.fillRect(0, 167, w, 3);
+      }
+
       // 2. التاريخ أعلى اليسار
       const dateText = dateInput.value.replaceAll('-', '/');
       if (dateText) {
@@ -629,7 +812,7 @@
         ctx.shadowBlur = 10;
         ctx.shadowOffsetY = 3;
         ctx.fillStyle = '#ffffff';
-        ctx.fillText(dateText, 38, 34);
+        ctx.fillText(dateText, 38, currentLayout === 'modern' ? 50 : 34);
         ctx.restore();
       }
 
@@ -657,56 +840,62 @@
         ctx.restore();
       }
 
-      // 4. الشارة الجانبية ("تصريح" أو "عاجل")
-      const barTop = h - 355;
-      const badgeText = badgeInput.value.trim();
-      // 5. الشريط الإخباري السفلي
-      const barGrad = ctx.createLinearGradient(0, barTop, 0, h);
-      if (isRed) {
-        barGrad.addColorStop(0, '#d9141c');
-        barGrad.addColorStop(0.24, '#7a080d');
-        barGrad.addColorStop(1, '#3a0305');
-      } else if (currentTheme === 'news') {
-        barGrad.addColorStop(0, '#1248e6');
-        barGrad.addColorStop(0.45, '#08269a');
-        barGrad.addColorStop(1, '#030b3a');
+      if (currentLayout === 'modern') {
+        drawModern(w, h, scale);
+      } else if (currentLayout === 'framed') {
+        drawFramed(w, h, splitY, scale);
       } else {
-        barGrad.addColorStop(0, '#2a3d54');
-        barGrad.addColorStop(0.18, '#142030');
-        barGrad.addColorStop(1, '#070c14');
-      }
-      ctx.fillStyle = barGrad;
-      ctx.fillRect(0, barTop, w, h - barTop);
-      drawBadgeTab(w, barTop, badgeText, scale);
-
-      // 6. نص الخبر الرئيسي
-      const headline = headlineInput.value.trim();
-      if (headline) {
-        ctx.save();
-        let fontSize = Math.round(54 * scale);
-        ctx.font = `800 ${fontSize}px Cairo, sans-serif`;
-        let lines = wrapText(ctx, headline, w - 96);
-
-        if (lines.length > 3) {
-          fontSize = Math.round(45 * scale);
-          ctx.font = `800 ${fontSize}px Cairo, sans-serif`;
-          lines = wrapText(ctx, headline, w - 96);
+        // 4. الشارة الجانبية ("تصريح" أو "عاجل")
+        const barTop = h - 355;
+        const badgeText = badgeInput.value.trim();
+        // 5. الشريط الإخباري السفلي
+        const barGrad = ctx.createLinearGradient(0, barTop, 0, h);
+        if (isRed) {
+          barGrad.addColorStop(0, '#d9141c');
+          barGrad.addColorStop(0.24, '#7a080d');
+          barGrad.addColorStop(1, '#3a0305');
+        } else if (currentTheme === 'news') {
+          barGrad.addColorStop(0, '#1248e6');
+          barGrad.addColorStop(0.45, '#08269a');
+          barGrad.addColorStop(1, '#030b3a');
+        } else {
+          barGrad.addColorStop(0, '#2a3d54');
+          barGrad.addColorStop(0.18, '#142030');
+          barGrad.addColorStop(1, '#070c14');
         }
+        ctx.fillStyle = barGrad;
+        ctx.fillRect(0, barTop, w, h - barTop);
+        drawBadgeTab(w, barTop, badgeText, scale);
 
-        const lineHeight = Math.round(fontSize * 1.32);
-        const startY = barTop + 34;
+        // 6. نص الخبر الرئيسي
+        const headline = headlineInput.value.trim();
+        if (headline) {
+          ctx.save();
+          let fontSize = Math.round(54 * scale);
+          ctx.font = `800 ${fontSize}px Cairo, sans-serif`;
+          let lines = wrapText(ctx, headline, w - 96);
 
-        ctx.fillStyle = '#ffffff';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'top';
-        ctx.shadowColor = 'rgba(0,0,0,0.75)';
-        ctx.shadowBlur = 8;
-        ctx.shadowOffsetY = 3;
+          if (lines.length > 3) {
+            fontSize = Math.round(45 * scale);
+            ctx.font = `800 ${fontSize}px Cairo, sans-serif`;
+            lines = wrapText(ctx, headline, w - 96);
+          }
 
-        lines.slice(0, 4).forEach((line, i) => {
-          ctx.fillText(line, w / 2, startY + i * lineHeight);
-        });
-        ctx.restore();
+          const lineHeight = Math.round(fontSize * 1.32);
+          const startY = barTop + 34;
+
+          ctx.fillStyle = '#ffffff';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          ctx.shadowColor = 'rgba(0,0,0,0.75)';
+          ctx.shadowBlur = 8;
+          ctx.shadowOffsetY = 3;
+
+          lines.slice(0, 4).forEach((line, i) => {
+            ctx.fillText(line, w / 2, startY + i * lineHeight);
+          });
+          ctx.restore();
+        }
       }
 
       // 7. الشريط السفلي المصغر (أيقونات التواصل + الشعار السفلي)
@@ -724,6 +913,14 @@
         ctx.textBaseline = 'middle';
         ctx.fillStyle = '#e7c270';
         ctx.fillText(brandBottom, w / 2 + 24, footerY + 24);
+        ctx.restore();
+      }
+
+      if (currentLayout === 'framed') {
+        ctx.save();
+        ctx.strokeStyle = layoutColors[currentTheme].frame;
+        ctx.lineWidth = 14;
+        ctx.strokeRect(7, 7, w - 14, h - 14);
         ctx.restore();
       }
     }
@@ -782,6 +979,7 @@
       fontScaleInput.value = '1';
       fitModeInput.value = 'cover';
       logoSelect.value = 'news';
+      setLayout('classic');
       setTheme('blue');
     });
 
