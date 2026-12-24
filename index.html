@@ -470,41 +470,70 @@
       ctx.fillText('ارفع صورة من القائمة الجانبية لتظهر خلف القالب', w / 2, h * 0.42);
     }
 
-    // قالب «خبر»: شريط أزرق ملكي بلسان بارز على اليمين
-    function drawNewsFrame(w, h, barTop, badgeText, scale) {
+    // اللسان المنحني مع الخط المضيء، للقوالب الثلاثة
+    const tabColors = {
+      blue: { top: '#24467a', bottom: '#122442', edge: '#dbe9fb', glow: '#a9c8f0' },
+      red: { top: '#ec1c24', bottom: '#b00c13', edge: '#ffd9d9', glow: '#ff6a6a' },
+      news: { top: '#1a57f5', bottom: '#1248e6', edge: '#cfeaff', glow: '#3fa2ff' }
+    };
+
+    function drawBadgeTab(w, barTop, badgeText, scale) {
+      const c = tabColors[currentTheme];
       ctx.save();
-      const grad = ctx.createLinearGradient(0, barTop, 0, h);
-      grad.addColorStop(0, '#1248e6');
-      grad.addColorStop(0.45, '#08269a');
-      grad.addColorStop(1, '#030b3a');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, barTop, w, h - barTop);
 
       if (badgeText) {
-        ctx.font = `900 ${Math.round(62 * scale)}px Cairo, sans-serif`;
-        const left = w - Math.max(360, ctx.measureText(badgeText).width + 180);
-        const top = barTop - 100;
-        ctx.beginPath();
-        ctx.moveTo(left, barTop + 2);
-        ctx.bezierCurveTo(left + 50, barTop, left + 40, top, left + 100, top);
-        ctx.lineTo(w, top);
-        ctx.lineTo(w, barTop + 2);
-        ctx.fillStyle = '#1248e6';
+        ctx.font = `900 ${Math.round(68 * scale)}px Cairo, sans-serif`;
+        const left = w - Math.max(410, ctx.measureText(badgeText).width + 200);
+        const top = barTop - 106;
+        const edge = () => {
+          ctx.beginPath();
+          ctx.moveTo(left, barTop);
+          ctx.bezierCurveTo(left + 70, barTop, left + 45, top, left + 125, top);
+          ctx.lineTo(w, top);
+        };
+
+        const fill = ctx.createLinearGradient(0, top, 0, barTop + 14);
+        fill.addColorStop(0, c.top);
+        fill.addColorStop(1, c.bottom);
+        edge();
+        ctx.lineTo(w, barTop + 14);
+        ctx.lineTo(left, barTop + 14);
+        ctx.fillStyle = fill;
         ctx.fill();
+
+        edge();
+        ctx.strokeStyle = c.edge;
+        ctx.lineWidth = 3;
+        ctx.shadowColor = c.glow;
+        ctx.shadowBlur = 10;
+        ctx.stroke();
+
         ctx.fillStyle = '#ffffff';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(badgeText, (left + 60 + w) / 2, top + 52);
+        ctx.shadowColor = 'rgba(0,0,0,0.45)';
+        ctx.shadowOffsetY = 3;
+        ctx.fillText(badgeText, (left + 70 + w) / 2, top + 55);
+        ctx.shadowOffsetY = 0;
       }
 
       const line = ctx.createLinearGradient(0, 0, w, 0);
-      line.addColorStop(0, '#1b6dff');
-      line.addColorStop(0.5, '#d5f0ff');
-      line.addColorStop(1, '#1b6dff');
-      ctx.shadowColor = '#3fa2ff';
-      ctx.shadowBlur = 18;
+      line.addColorStop(0, c.glow);
+      line.addColorStop(0.42, '#ffffff');
+      line.addColorStop(1, c.glow);
+      ctx.shadowColor = c.glow;
+      ctx.shadowBlur = 22;
       ctx.fillStyle = line;
-      ctx.fillRect(0, barTop, w, 5);
+      ctx.fillRect(0, barTop + 10, w, 5);
+
+      // لمعة على الخط
+      ctx.translate(w * 0.42, barTop + 12);
+      ctx.scale(1, 0.07);
+      const flare = ctx.createRadialGradient(0, 0, 0, 0, 0, 260);
+      flare.addColorStop(0, 'rgba(255,255,255,0.95)');
+      flare.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = flare;
+      ctx.fillRect(-260, -260, 520, 520);
       ctx.restore();
     }
 
@@ -513,7 +542,6 @@
       const h = canvas.height;
       const scale = parseFloat(fontScaleInput.value) || 1;
       const isRed = currentTheme === 'red';
-      const isNews = currentTheme === 'news';
 
       ctx.clearRect(0, 0, w, h);
 
@@ -605,44 +633,16 @@
       // 4. الشارة الجانبية ("تصريح" أو "عاجل")
       const barTop = h - 355;
       const badgeText = badgeInput.value.trim();
-      if (badgeText && !isNews) {
-        ctx.save();
-        ctx.font = `800 ${Math.round(44 * scale)}px Cairo, sans-serif`;
-        const padX = 38;
-        const badgeW = Math.max(195, ctx.measureText(badgeText).width + padX * 2);
-        const badgeH = 74;
-        const badgeX = w - badgeW - 36;
-        const badgeY = barTop - badgeH + 6;
-
-        const badgeGrad = ctx.createLinearGradient(badgeX, badgeY, badgeX + badgeW, badgeY + badgeH);
-        if (isRed) {
-          badgeGrad.addColorStop(0, '#d9141c');
-          badgeGrad.addColorStop(1, '#6d070c');
-        } else {
-          badgeGrad.addColorStop(0, '#1e334d');
-          badgeGrad.addColorStop(1, '#09101a');
-        }
-        ctx.fillStyle = badgeGrad;
-        roundRect(ctx, badgeX, badgeY, badgeW, badgeH, 6);
-        ctx.fill();
-
-        ctx.strokeStyle = isRed ? 'rgba(255,205,205,0.55)' : 'rgba(255,255,255,0.28)';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-
-        ctx.fillStyle = '#ffffff';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(badgeText, badgeX + badgeW / 2, badgeY + badgeH / 2 + 2);
-        ctx.restore();
-      }
-
       // 5. الشريط الإخباري السفلي
       const barGrad = ctx.createLinearGradient(0, barTop, 0, h);
       if (isRed) {
         barGrad.addColorStop(0, '#d9141c');
         barGrad.addColorStop(0.24, '#7a080d');
         barGrad.addColorStop(1, '#3a0305');
+      } else if (currentTheme === 'news') {
+        barGrad.addColorStop(0, '#1248e6');
+        barGrad.addColorStop(0.45, '#08269a');
+        barGrad.addColorStop(1, '#030b3a');
       } else {
         barGrad.addColorStop(0, '#2a3d54');
         barGrad.addColorStop(0.18, '#142030');
@@ -650,11 +650,7 @@
       }
       ctx.fillStyle = barGrad;
       ctx.fillRect(0, barTop, w, h - barTop);
-      if (isNews) drawNewsFrame(w, h, barTop, badgeText, scale);
-
-      // خط فاصل علوي لامع للشريط
-      ctx.fillStyle = isRed ? 'rgba(255,220,220,0.78)' : 'rgba(255,255,255,0.42)';
-      if (!isNews) ctx.fillRect(0, barTop, w, 4);
+      drawBadgeTab(w, barTop, badgeText, scale);
 
       // 6. نص الخبر الرئيسي
       const headline = headlineInput.value.trim();
