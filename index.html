@@ -385,7 +385,7 @@
         <div class="btns" id="videoRow" hidden><button class="btn-primary" id="saveVideoBtn" type="button" style="grid-column: 1 / -1">حفظ الفيديو مع القالب</button></div>
         <p id="videoMsg" role="status"></p>
         <p id="jobMsg" role="status"></p>
-        <div class="btns"><a class="btn-primary" id="jobLink" style="grid-column: 1 / -1; text-align: center; text-decoration: none" hidden>تنزيل الفيديو الجاهز</a></div>
+        <a id="jobLink" hidden></a>
       </div>
     </aside>
 
@@ -1133,9 +1133,8 @@
           }
           if (status === 'done') {
             jobLink.href = `${CONVERTER}/files/${id}`;
-            jobLink.hidden = false;
-            jobMsg('الفيديو جاهز');
-            // التنزيل التلقائي مرة واحدة، والزر يبقى لإعادة التنزيل
+            jobMsg('الفيديو جاهز، بدأ التنزيل');
+            // تنزيل تلقائي دون زر
             jobLink.click();
             return remember(null);
           }
