@@ -24,8 +24,14 @@ def cleanup():
             del jobs[key]
 
 
+# علامة مائية ترتد داخل المنطقة x: 20..1060 و y: 240..880 (نفس معادلة المعاينة في الموقع)
+MOVING = ("overlay=x='20+abs(mod(t*97,2*(1040-w))-(1040-w))'"
+          ":y='240+abs(mod(t*71,2*(640-h))-(640-h))':shortest=1")
+
+
 def compose(key, x, y, w, h):
     folder = f'{JOBS}/{key}'
+    mark = os.path.exists(f'{folder}/mark.png')
     with busy:
         jobs[key]['status'] = 'working'
         try:
@@ -34,9 +40,11 @@ def compose(key, x, y, w, h):
                 '-f', 'lavfi', '-i', 'color=c=0x090d14:s=1080x1350:r=30',
                 '-protocol_whitelist', 'file', '-format_whitelist', FORMATS, '-i', f'{folder}/in',
                 '-f', 'image2', '-loop', '1', '-i', f'{folder}/template.png',
+                *(['-f', 'image2', '-loop', '1', '-i', f'{folder}/mark.png'] if mark else []),
                 '-filter_complex',
                 f'[1:v:0]scale={w}:{h},setsar=1[v];[0:v][v]overlay={x}:{y}:shortest=1[b];'
-                '[b][2:v]overlay=0:0:shortest=1,format=yuv420p[out]',
+                '[b][2:v]overlay=0:0:shortest=1'
+                + (f'[t];[t][3:v]{MOVING}' if mark else '') + ',format=yuv420p[out]',
                 '-map', '[out]', '-map', '1:a:0?',
                 '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23',
                 '-c:a', 'aac', '-movflags', '+faststart', f'{folder}/out.mp4'
@@ -46,8 +54,9 @@ def compose(key, x, y, w, h):
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
             jobs[key].update(status='error', time=time.time())
             print(f'job failed: {error.__class__.__name__}')
-        for name in ('in', 'template.png'):
-            os.remove(f'{folder}/{name}')
+        for name in ('in', 'template.png', 'mark.png'):
+            if os.path.exists(f'{folder}/{name}'):
+                os.remove(f'{folder}/{name}')
 
 
 def allowed(token):
@@ -110,12 +119,15 @@ class Handler(BaseHTTPRequestHandler):
                 file.write(chunk)
                 length -= len(chunk)
 
-    # الجسم: صورة القالب الشفافة ثم الفيديو الأصلي
+    # الجسم: صورة القالب الشفافة، ثم العلامة المائية إن وجدت، ثم الفيديو الأصلي
     def new_job(self, length):
         query = parse_qs(urlsplit(self.path).query)
         try:
             png, x, y, w, h = (int(query[name][0]) for name in ('png', 'x', 'y', 'w', 'h'))
+            mark = int(query.get('mark', ['0'])[0])
         except (KeyError, ValueError):
+            return self.fail(400, 'طلب غير صالح')
+        if not (0 <= mark <= 2 * 1024 * 1024 and 0 < png + mark < length):
             return self.fail(400, 'طلب غير صالح')
         if not (0 < png < length and 0 < w <= 20000 and 0 < h <= 20000 and abs(x) <= 20000 and abs(y) <= 20000):
             return self.fail(400, 'طلب غير صالح')
@@ -125,7 +137,9 @@ class Handler(BaseHTTPRequestHandler):
         key = secrets.token_urlsafe(24)
         os.mkdir(f'{JOBS}/{key}')
         self.receive(f'{JOBS}/{key}/template.png', png)
-        self.receive(f'{JOBS}/{key}/in', length - png)
+        if mark:
+            self.receive(f'{JOBS}/{key}/mark.png', mark)
+        self.receive(f'{JOBS}/{key}/in', length - png - mark)
         jobs[key] = {'status': 'queued', 'time': time.time()}
         threading.Thread(target=compose, args=(key, x, y, w, h), daemon=True).start()
         self.reply(200, json.dumps({'id': key}).encode(), 'application/json')
